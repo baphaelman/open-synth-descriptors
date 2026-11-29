@@ -365,6 +365,78 @@ pub fn json_of_0_7(d: &osd::Device) -> Value {
     serde_json::from_str(&text).unwrap()
 }
 
+// ---- the preset of tiles (observed form, docs/electra-one.md) ---------------------------------
+
+/// A device of a preset: its id, its channel (1 to 16) and its port, named `Device <id>`.
+pub fn preset_device(id: u64, channel: u64, port: u64) -> Value {
+    json!({"id": id, "name": format!("Device {id}"), "port": port, "channel": channel})
+}
+
+/// A preset of tiles, of `schemaVersion` 2.
+pub fn tiled(devices: Vec<Value>, tiles: Vec<Value>) -> Value {
+    json!({"schemaVersion": 2, "name": "A preset", "devices": devices, "tiles": tiles})
+}
+
+/// A tile of a type, on a device, with its values.
+pub fn tile(kind: &str, name: &str, device: u64, values: Vec<Value>) -> Value {
+    json!({"id": format!("tile-{name}"), "type": kind, "name": name, "deviceId": device, "values": values})
+}
+
+/// A fader of one value that sends `message`.
+pub fn fader(name: &str, device: u64, message: Value) -> Value {
+    tile("fader", name, device, vec![json!({"message": message})])
+}
+
+/// A message of a value of a tile: it names no device of its own.
+pub fn tile_message(kind: &str, number: u64) -> Value {
+    json!({"type": kind, "parameterNumber": number})
+}
+
+/// A `cc7` message of a tile with the bounds of the message.
+pub fn ranged(number: u64, low: i64, high: i64) -> Value {
+    json!({"type": "cc7", "parameterNumber": number, "min": low, "max": high})
+}
+
+/// The device a preset imports, read strictly by `osd`, and the losses.
+pub fn imported(p: &Value) -> (Value, Vec<osd_formats::Loss>) {
+    let t = osd_formats::import(&p.to_string(), osd_formats::Format::ElectraOne, &source()).unwrap_or_else(|f| panic!("{f}\n{p}"));
+    (json_of(&t.value), t.lost)
+}
+
+/// The controls of an imported device, in their order.
+pub fn entries_of(d: &Value) -> Vec<Value> {
+    d["cc_params"]["entries"].as_array().cloned().unwrap_or_default()
+}
+
+/// The commands of an imported device, in their order.
+pub fn commands_of(d: &Value) -> Vec<Value> {
+    d["commands"].as_array().cloned().unwrap_or_default()
+}
+
+/// The titles of a list of controls or commands.
+pub fn titles(list: &[Value]) -> Vec<String> {
+    list.iter().map(|e| e["title"].as_str().unwrap_or("").to_string()).collect()
+}
+
+/// The ids a way names in the dimension `device`, written as one id or a list of them.
+pub fn in_device(way: &Value) -> Vec<String> {
+    match &way["in"]["device"] {
+        Value::String(id) => vec![id.clone()],
+        Value::Array(ids) => ids.iter().map(|id| id.as_str().expect("an id is a text").to_string()).collect(),
+        _ => vec![],
+    }
+}
+
+/// The values of the dimension `device` of a device, by id.
+pub fn device_contexts(d: &Value) -> std::collections::BTreeMap<String, Value> {
+    d["contexts"]["device"]["values"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|v| (v["id"].as_str().expect("an id").to_string(), v.clone()))
+        .collect()
+}
+
 /// The violations of the maker's documented rules in a preset (each rule from the page).
 pub fn violations(preset: &Value) -> Vec<String> {
     let mut out = Vec::new();

@@ -1,0 +1,57 @@
+{
+  "_about": "Meanings are read in the order written and written back key for key, their `_` notes included; a role of a meaning is judged against the state the descriptor names.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "role_vocabulary": "1",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/cc/100",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                100
+              ]
+            }
+          ],
+          "possible_meanings": [
+            {
+              "title": "Cutoff",
+              "role": {
+                "parts": [
+                  {
+                    "part": "filter"
+                  }
+                ],
+                "setting": "cutoff"
+              },
+              "values": [
+                {
+                  "value": 0,
+                  "title": "Off"
+                },
+                {
+                  "value": 127,
+                  "title": "Open",
+                  "_source": "chart"
+                }
+              ],
+              "_osc": "/filter/cutoff",
+              "_section": "Filter"
+            },
+            {
+              "title": "Amplifier attack",
+              "_expects": "switch"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

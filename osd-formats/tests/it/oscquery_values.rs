@@ -129,6 +129,114 @@ fn an_entry_of_no_midi_kind_and_without_a_range_is_exported_without_a_bound() {
     }
 }
 
+// ---- export: the bounds of an NRPN or an RPN follow its value_bits ----
+
+/// A first way of an NRPN or an RPN, with no range.
+fn parameter_way(kind: &str, bits: i64) -> Value {
+    json!({"ctrlType": kind, "ctrlIndex": [1, 2], "value_bits": bits})
+}
+
+/// The namespace and losses of a device of one control, at `/a`, with these fields.
+fn one_control(mut fields: Value) -> (Value, Vec<osd_formats::Loss>) {
+    fields["osc"] = json!("/a");
+    exported(&device_with(json!({"cc_params": {"entries": [fields]}})))
+}
+
+fn following_ways() -> [Vec<Value>; 4] {
+    [
+        vec![],
+        vec![json!({"ctrlType": "nrpn", "ctrlIndex": [3, 4], "value_bits": 14})],
+        vec![json!({"ctrlType": "cc", "ctrlIndex": [1, 33], "value_bits": 14})],
+        vec![json!({"ctrlType": "cc", "ctrlIndex": [74], "value_bits": 7, "range": [0, 100]}), json!({"ctrlType": "rpn", "ctrlIndex": [5, 6], "value_bits": 14})],
+    ]
+}
+
+fn assert_a_first_way_of_7_bits_is_bounded_0_to_127(kind: &str) {
+    for after in following_ways() {
+        let mut ways = vec![parameter_way(kind, 7)];
+        ways.extend(after);
+        let (ns, _) = one_control(json!({"ways": ways}));
+        assert_eq!(range_of(&ns, "/trundler/a"), json!([{"MIN": 0, "MAX": 127}]), "{ways:?}");
+    }
+}
+
+#[test]
+fn a_first_way_nrpn_of_7_bits_without_a_range_is_exported_from_0_to_127_whatever_ways_follow() {
+    assert_a_first_way_of_7_bits_is_bounded_0_to_127("nrpn");
+}
+
+#[test]
+fn a_first_way_rpn_of_7_bits_without_a_range_is_exported_from_0_to_127_whatever_ways_follow() {
+    assert_a_first_way_of_7_bits_is_bounded_0_to_127("rpn");
+}
+
+#[test]
+fn a_first_way_without_a_range_is_exported_with_the_bounds_of_its_own_width_not_of_a_following_way() {
+    let narrow = json!({"ctrlType": "nrpn", "ctrlIndex": [3, 4], "value_bits": 7});
+    for (first, max) in [
+        (parameter_way("nrpn", 14), 16383),
+        (parameter_way("rpn", 14), 16383),
+        (json!({"ctrlType": "cc", "ctrlIndex": [1, 33], "value_bits": 14}), 16383),
+        (json!({"ctrlType": "cc", "ctrlIndex": [74], "value_bits": 7}), 127),
+    ] {
+        let (ns, _) = one_control(json!({"ways": [first, narrow]}));
+        assert_eq!(range_of(&ns, "/trundler/a"), json!([{"MIN": 0, "MAX": max}]), "{first}");
+    }
+}
+
+#[test]
+fn a_range_a_first_way_gives_is_written_as_it_is_whatever_its_value_bits() {
+    for kind in ["nrpn", "rpn"] {
+        for (bits, range) in [(7, [10, 100]), (7, [0, 1000]), (14, [0, 127]), (14, [5, 9000])] {
+            let mut way = parameter_way(kind, bits);
+            way["range"] = json!(range);
+            let (ns, _) = one_control(json!({"ways": [way]}));
+            assert_eq!(range_of(&ns, "/trundler/a"), json!([{"MIN": range[0], "MAX": range[1]}]), "{kind} {bits}");
+        }
+    }
+}
+
+#[test]
+fn a_first_way_that_is_no_cc_nrpn_or_rpn_and_has_no_range_is_exported_without_a_bound() {
+    for way in [json!({"ctrlType": "pBend", "value_bits": 14}), json!({"ctrlType": "chPress"})] {
+        let (ns, _) = one_control(json!({"ways": [way]}));
+        assert!(node_at(&ns, "/trundler/a").unwrap().get("RANGE").is_none(), "{way}: {ns}");
+    }
+}
+
+#[test]
+fn the_vals_converted_to_a_first_way_of_7_bits_lie_between_the_min_and_max_written() {
+    for kind in ["nrpn", "rpn"] {
+        let (ns, _) = one_control(json!({
+            "ways": [parameter_way(kind, 7)],
+            "scale": [0, 3],
+            "values": [{"value": 0, "title": "A"}, {"value": 1, "title": "B"}, {"value": 2, "title": "C"}, {"value": 3, "title": "D"}],
+        }));
+        let range = range_of(&ns, "/trundler/a");
+        assert_eq!((&range[0]["MIN"], &range[0]["MAX"]), (&json!(0), &json!(127)), "{kind}: {range}");
+        let vals: Vec<i64> = range[0]["VALS"].as_array().expect("VALS").iter().map(|v| v.as_i64().unwrap()).collect();
+        assert_eq!(vals.len(), 4, "{kind}: {vals:?}");
+        assert_eq!((vals[0], vals[3]), (0, 127), "{kind}: the ends of the reference scale are those of the way");
+        assert!(vals.windows(2).all(|w| w[0] < w[1]), "{kind}: {vals:?}");
+    }
+}
+
+#[test]
+fn a_first_way_of_7_bits_without_a_range_names_its_value_bits_in_the_losses_and_no_range() {
+    for kind in ["nrpn", "rpn"] {
+        let (_, lost) = one_control(json!({"ways": [parameter_way(kind, 7)]}));
+        assert_eq!(lost_at(&lost, "/cc_params/entries/0/ways/0/value_bits").len(), 1, "{kind}: {lost:?}");
+        assert!(lost_at(&lost, "/cc_params/entries/0/ways/0/range").is_empty(), "{kind}: {lost:?}");
+    }
+}
+
+#[test]
+fn the_page_says_the_bounds_of_an_nrpn_or_rpn_without_a_range_follow_its_value_bits() {
+    let page = include_str!("../../docs/oscquery.md");
+    let says = |sentence: &str| ["NRPN", "RPN", "`range`", "`value_bits`", "127", "16383"].iter().all(|w| sentence.contains(w));
+    assert!(page.split(['\n']).flat_map(|line| line.split(". ")).any(says), "no sentence of oscquery.md ties the bounds of an NRPN or an RPN to its value_bits");
+}
+
 // ---- import: VALS ----
 
 fn imported_vals(ty: &str, range: Value) -> (Value, Vec<osd_formats::Loss>) {

@@ -215,8 +215,9 @@ fn a_file_with_a_mixed_control_is_refused_for_the_rest_with_the_fault_it_has_wit
     let plain = json!({"osc": "/m", "cc": 93});
     let others: [Vec<Value>; 4] = [
         vec![json!({"osc": "/o", "cc": 10, "orientation": "sideways"})],
-        vec![json!({"osc": "/a", "cc": 20}), json!({"osc": "/b", "cc": 20})],
-        vec![json!({"osc": "/a", "nrpn_msb": 9, "nrpn_lsb": 9}), json!({"osc": "/b", "nrpn_msb": 9, "nrpn_lsb": 9})],
+        // Two controls of one message that stay refused: an exact duplicate.
+        vec![json!({"osc": "/a", "cc": 20}), json!({"osc": "/a", "cc": 20})],
+        vec![json!({"osc": "/a", "nrpn_msb": 9, "nrpn_lsb": 9}), json!({"osc": "/a", "nrpn_msb": 9, "nrpn_lsb": 9})],
         vec![json!({"osc": "/a", "cc": 20, "default": 1})],
     ];
     for version in FLAT_VERSIONS {
@@ -354,16 +355,18 @@ fn double_claims() -> Vec<(Vec<Value>, usize, usize)> {
 }
 
 #[test]
-fn a_message_claimed_by_a_mixed_control_and_another_refuses_the_later_one_and_names_the_earlier() {
+fn a_message_claimed_by_a_mixed_control_and_another_groups_the_two_at_the_place_of_the_earlier() {
     for version in FLAT_VERSIONS {
         for (entries, later, earlier) in double_claims() {
+            let count = entries.len();
+            let addresses = [entries[earlier]["osc"].clone(), entries[later]["osc"].clone()];
             let doc = device(version, entries);
-            let f = match to_0_7(&doc) {
-                Err(f) => f,
-                Ok(out) => panic!("converted: {doc}\ninto {out}"),
-            };
-            assert_eq!((f.kind, f.pointer.clone()), (FaultKind::NotConvertible, format!("/cc_params/entries/{later}")), "{f}\n{doc}");
-            assert!(f.rule.contains(&format!("/cc_params/entries/{earlier}")), "the rule names the earlier control: {f}\n{doc}");
+            let out = converted(&doc);
+            let controls = out["cc_params"]["entries"].as_array().unwrap();
+            assert_eq!(controls.len(), count - 1, "{doc}");
+            let meanings = controls[earlier]["possible_meanings"].as_array().unwrap_or_else(|| panic!("no group: {out}"));
+            let kept: Vec<Value> = meanings.iter().map(|m| m["_osc"].clone()).collect();
+            assert_eq!(kept, addresses, "{doc}");
         }
     }
 }

@@ -4,10 +4,10 @@
 use crate::csv;
 use crate::losses::{Became, Control};
 use crate::importer::{adopt_identity, blank_device, check_new_id, check_source, read_back, slug, unique, used_addresses, way_claims, Claim};
-use crate::{lose_what_no_way_says, Contract, Fault, FaultKind, Loss, Translated};
+use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
 use osd::{CcEntry, CcParams, Device, Polarity, Resolved, Source, Way};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const CONTRACT: Contract = Contract {
     name: "midi-csv",
@@ -132,7 +132,7 @@ fn import(text: &str, source: &Source) -> Result<Translated<Device>, Fault> {
 /// is read from.
 fn device_of(text: &str, source: &Source) -> Result<(Translated<Device>, Vec<usize>), Fault> {
     let (mut identity, mut used) = ((String::new(), String::new()), BTreeSet::new());
-    let Rows { entries, from, losses } = read(text, &mut identity, &mut used, &mut BTreeSet::new(), None)?;
+    let Rows { entries, from, losses } = read(text, &mut identity, &mut used, &[], None)?;
     let (vendor, name) = identity;
     let mut device = blank_device(name, Some(vendor).filter(|v| !v.is_empty()), source);
     device.cc_params = Some(CcParams { channel: None, entries, remarks: Default::default() });
@@ -149,23 +149,324 @@ fn import_into(base: Device, text: &str, source: &Source) -> Result<Translated<D
     let mut identity = (base.device.vendor.clone().unwrap_or_default(), base.device.name.clone());
     let mut used = used_addresses(&base);
     let channel = base.cc_params.as_ref().and_then(|c| c.channel);
-    let mut taken = claimed_by(&base);
-    let Rows { entries, losses, .. } = read(text, &mut identity, &mut used, &mut taken, channel)?;
+    let held = ways_of_base(&base);
+    let Rows { entries, losses, .. } = read(text, &mut identity, &mut used, &held, channel)?;
     adopt_identity(&mut base, identity);
     base.cc_params.get_or_insert_with(|| CcParams { channel: None, entries: Vec::new(), remarks: Default::default() }).entries.extend(entries);
     base.sources.get_or_insert_with(Vec::new).push(source.clone());
     read_back(Translated { value: base, lost: losses })
 }
 
-/// The messages the controls of a device already claim.
-pub(crate) fn claimed_by(base: &Device) -> BTreeSet<Claim> {
-    let Some(c) = &base.cc_params else { return BTreeSet::new() };
-    let mut out = BTreeSet::new();
-    for e in &c.entries {
+/// A way of the base `import_into` adds to: its pointer and the messages it claims.
+struct Held {
+    pointer: String,
+    claims: Vec<Claim>,
+    way: Way,
+}
+
+/// The ways of the controls of a device, those of their possible meanings after their own, which
+/// already claim their messages.
+fn ways_of_base(base: &Device) -> Vec<Held> {
+    let Some(c) = &base.cc_params else { return Vec::new() };
+    let mut out = Vec::new();
+    for (n, e) in c.entries.iter().enumerate() {
         let channel = e.channel.or(c.channel);
-        out.extend(e.ways.iter().flat_map(|w| way_claims(w, channel)));
+        let held = |at: String, ways: &[Way]| -> Vec<Held> {
+            let ways = ways.iter().enumerate();
+            ways.map(|(m, w)| Held { pointer: format!("{at}/{m}"), claims: way_claims(w, channel), way: w.clone() }).collect()
+        };
+        out.extend(held(format!("/cc_params/entries/{n}/ways"), &e.ways));
+        for (i, meaning) in e.possible_meanings.iter().flatten().enumerate() {
+            let at = format!("/cc_params/entries/{n}/possible_meanings/{i}/ways");
+            out.extend(held(at, meaning.ways.as_deref().unwrap_or_default()));
+        }
     }
     out
+}
+
+/// A message a row takes: its kind and its numbers.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Message {
+    kind: &'static str,
+    numbers: Vec<i64>,
+}
+
+impl Message {
+    fn new(kind: &'static str, numbers: [Option<u8>; 2]) -> Self {
+        Message { kind, numbers: numbers.into_iter().flatten().map(i64::from).collect() }
+    }
+
+    fn claims(&self, channel: Option<u8>) -> Vec<Claim> {
+        way_claims(&Way { ctrl_type: self.kind.into(), ctrl_index: Some(self.numbers.clone()), ..Default::default() }, channel)
+    }
+
+    /// Whether a way carries this message: the same numbers on the same width. The CSV gives 7
+    /// bits to a CC of one number, 14 to a pair and to an NRPN.
+    fn is_that_of(&self, way: &Way) -> bool {
+        let pair = self.kind == "cc" && self.numbers.len() == 2;
+        let bits = if pair || self.kind == "nrpn" { 14 } else { 7 };
+        let way_bits = if pair { 14 } else { way.value_bits.unwrap_or(7) };
+        way.ctrl_type == self.kind && way.ctrl_index.as_ref() == Some(&self.numbers) && way_bits == bits
+    }
+}
+
+/// The cells of a row that make its controls, as numbers.
+struct Row<'a> {
+    line: usize,
+    cells: &'a [String],
+    cc: Option<u8>,
+    cc_lsb: Option<u8>,
+    nrpn_msb: Option<u8>,
+    nrpn_lsb: Option<u8>,
+    cc_bounds: (Option<i64>, Option<i64>),
+    nrpn_bounds: (Option<i64>, Option<i64>),
+    cc_default: Option<i64>,
+    nrpn_default: Option<i64>,
+    /// The index of the first earlier row that shows the same value.
+    repeats: Option<usize>,
+}
+
+impl Row<'_> {
+    /// Whether every message number cell of the row is empty.
+    fn has_no_message(&self) -> bool {
+        [self.cc, self.cc_lsb, self.nrpn_msb, self.nrpn_lsb].iter().all(Option::is_none)
+    }
+
+    /// What two rows that show one value have in common: section, name, messages, bounds, defaults
+    /// and orientation.
+    fn value(&self) -> ([&str; 3], [Option<i64>; 10]) {
+        let n = |n: Option<u8>| n.map(i64::from);
+        (
+            [&self.cells[SECTION], &self.cells[NAME], self.cells[ORIENTATION].trim()],
+            [n(self.cc), n(self.cc_lsb), n(self.nrpn_msb), n(self.nrpn_lsb), self.cc_bounds.0, self.cc_bounds.1, self.nrpn_bounds.0, self.nrpn_bounds.1, self.cc_default, self.nrpn_default],
+        )
+    }
+
+    /// The CC and the NRPN the row takes, each with the range its own bounds columns give.
+    fn messages(&self) -> impl Iterator<Item = (Message, Option<[i64; 2]>)> {
+        let own = |(lo, hi): (Option<i64>, Option<i64>)| Some([lo?, hi?]);
+        let cc = self.cc.map(|_| (Message::new("cc", [self.cc, self.cc_lsb.filter(|_| self.cc_lsb != self.cc)]), own(self.cc_bounds)));
+        let nrpn = (self.nrpn_msb.is_some() && self.nrpn_lsb.is_some()).then(|| (Message::new("nrpn", [self.nrpn_msb, self.nrpn_lsb]), own(self.nrpn_bounds)));
+        cc.into_iter().chain(nrpn)
+    }
+}
+
+/// The rows of a file as numbers, each cell judged in the order of the file.
+fn parse_rows(records: &[csv::Record]) -> Result<Vec<Row<'_>>, Fault> {
+    let mut rows: Vec<Row> = Vec::new();
+    for record in records {
+        let (line, cells) = (record.line, &record.cells);
+        if cells.len() != HEADER.len() {
+            return Err(invalid(format!("line {line}"), format!("{} cells, the header has {}", cells.len(), HEADER.len())));
+        }
+        let row = Row {
+            line,
+            cells,
+            cc: midi_number(cells, line, CC_MSB)?,
+            cc_lsb: midi_number(cells, line, CC_LSB)?,
+            nrpn_msb: midi_number(cells, line, NRPN_MSB)?,
+            nrpn_lsb: midi_number(cells, line, NRPN_LSB)?,
+            cc_bounds: bounds(cells, line, CC_MIN, CC_MAX)?,
+            nrpn_bounds: bounds(cells, line, NRPN_MIN, NRPN_MAX)?,
+            cc_default: number(cells, line, CC_DEFAULT)?,
+            nrpn_default: number(cells, line, NRPN_DEFAULT)?,
+            repeats: None,
+        };
+        if row.cc.is_none() && row.cc_lsb.is_some() {
+            return Err(invalid(cell_place(line, CC_LSB), "a CC LSB without its CC"));
+        }
+        rows.push(row);
+    }
+    let mut first = BTreeMap::new();
+    // A row without a message cell is a control of its own: it shows no value again.
+    let repeats: Vec<Option<usize>> = rows.iter().enumerate().map(|(n, r)| Some(*first.entry(r.value()).or_insert(n)).filter(|&f| f != n && !r.has_no_message())).collect();
+    for (row, repeats) in rows.iter_mut().zip(repeats) {
+        row.repeats = repeats;
+    }
+    Ok(rows)
+}
+
+/// The messages that slices separate (spec/0.7.md, the one rule of claims): every row that takes
+/// one gives it a range in its own bounds columns, every way of the base on it carries it with a
+/// slice, those ranges and slices are pairwise disjoint, and no other message of the file takes one
+/// of its CC numbers. Without the base, two rows at least take it. A row that shows a value again
+/// does not count.
+fn separated(rows: &[Row], base: &[Held], channel: Option<u8>) -> BTreeSet<Message> {
+    let mut taking: BTreeMap<Message, Vec<Option<[i64; 2]>>> = BTreeMap::new();
+    for (message, range) in rows.iter().filter(|r| r.repeats.is_none()).flat_map(Row::messages) {
+        taking.entry(message).or_default().push(range);
+    }
+    let mut messages_on: BTreeMap<Claim, usize> = BTreeMap::new();
+    for claim in taking.keys().flat_map(|m| m.claims(channel)) {
+        *messages_on.entry(claim).or_default() += 1;
+    }
+    let judge = |message: &Message, ranges: &[Option<[i64; 2]>]| {
+        let claims = message.claims(channel);
+        if claims.iter().any(|c| messages_on[c] > 1) {
+            return false;
+        }
+        let held: Vec<&Held> = base.iter().filter(|h| h.claims.iter().any(|c| claims.contains(c))).collect();
+        if held.is_empty() && ranges.len() < 2 {
+            return false;
+        }
+        let slices = held.iter().map(|h| h.way.slice.filter(|_| message.is_that_of(&h.way)));
+        let Some(mut all) = slices.chain(ranges.iter().copied()).collect::<Option<Vec<_>>>() else { return false };
+        all.sort_unstable();
+        all.windows(2).all(|pair| pair[0][1] < pair[1][0])
+    };
+    taking.into_iter().filter(|(m, ranges)| judge(m, ranges)).map(|(m, _)| m).collect()
+}
+
+/// What holds a message a later way cannot take.
+enum Holder<'a> {
+    Line(usize),
+    Base(&'a str),
+}
+
+impl Holder<'_> {
+    fn reason(&self, kind: &str) -> String {
+        let by = match self {
+            Holder::Line(line) => format!("the control of line {line}"),
+            Holder::Base(pointer) => format!("the way {pointer} of the base"),
+        };
+        format!("the {kind} is already claimed by {by}: this way is left out")
+    }
+}
+
+/// A row that shows again the value of the row of `first`, which is a control: each of its text and
+/// identity cells that differs is lost.
+fn lose_what_differs(losses: &mut Vec<Loss>, row: &Row, first: &Row) {
+    for column in [MANUFACTURER, DEVICE, DESCRIPTION, NOTES, USAGE] {
+        if row.cells[column] != first.cells[column] {
+            let reason = format!("the row shows again the value of line {}: it is one control, which keeps the cells of that line", first.line);
+            losses.push(Loss { place: cell_place(row.line, column), reason });
+        }
+    }
+}
+
+/// The manufacturer and the device of a row: an empty cell names nothing, and the first name a
+/// row gives is the descriptor's.
+fn name_identity(identity: &mut (String, String), row: &Row, losses: &mut Vec<(usize, Loss)>) {
+    for (column, known, reason) in [
+        (MANUFACTURER, &mut identity.0, "the descriptor names one manufacturer: the first row's"),
+        (DEVICE, &mut identity.1, "the descriptor names one device: the first row's"),
+    ] {
+        let given = &row.cells[column];
+        if given.is_empty() {
+            continue;
+        }
+        if known.is_empty() {
+            known.clone_from(given);
+        } else if known != given {
+            lost(losses, row.line, column, reason);
+        }
+    }
+}
+
+fn polarity_of(row: &Row, losses: &mut Vec<(usize, Loss)>) -> Option<Polarity> {
+    match row.cells[ORIENTATION].trim() {
+        "" => None,
+        "0-based" => Some(Polarity::Unipolar),
+        "centered" => Some(Polarity::Bipolar),
+        _ => {
+            lost(losses, row.line, ORIENTATION, "OSD holds `0-based` and `centered`: this word is neither");
+            None
+        }
+    }
+}
+
+/// The range of a pair of bounds columns: both are needed, a lone one is lost.
+fn range_of(line: usize, (lo, hi): (Option<i64>, Option<i64>), min: usize, max: usize, losses: &mut Vec<(usize, Loss)>) -> Option<[i64; 2]> {
+    match (lo, hi) {
+        (Some(a), Some(b)) => Some([a, b]),
+        (Some(_), None) => {
+            lost(losses, line, min, "a range needs both bounds: the maximum is empty");
+            None
+        }
+        (None, Some(_)) => {
+            lost(losses, line, max, "a range needs both bounds: the minimum is empty");
+            None
+        }
+        (None, None) => None,
+    }
+}
+
+/// The losses of a row in the order of its columns, added to those of the file.
+fn lose_in_column_order(losses: &mut Vec<Loss>, mut row_losses: Vec<(usize, Loss)>) {
+    row_losses.sort_by_key(|(column, _)| *column);
+    losses.extend(row_losses.into_iter().map(|(_, l)| l));
+}
+
+/// The control of a row, with the ways, default and range its caller gives it: its texts, its
+/// section, and an address no other control has, built from section and name, else `fallback`.
+fn control_of(row: &Row, polarity: Option<Polarity>, fallback: String, used: &mut BTreeSet<String>) -> CcEntry {
+    let cells = row.cells;
+    let parts = [slug(&cells[SECTION]), slug(&cells[NAME])];
+    let joined: Vec<&str> = parts.iter().map(String::as_str).filter(|s| !s.is_empty()).collect();
+    let path = if joined.is_empty() { fallback } else { joined.join("/") };
+    // The literal survives the addition of a field: `..Default::default()` closes it.
+    #[allow(clippy::needless_update)]
+    let entry = CcEntry {
+        osc: unique(format!("/{path}"), used),
+        title: non_empty(&cells[NAME]),
+        description: non_empty(&cells[DESCRIPTION]),
+        value_description: non_empty(&cells[USAGE]),
+        notes: non_empty(&cells[NOTES]),
+        scale: None,
+        ways: Vec::new(),
+        default: None,
+        priority: None,
+        step_count: None,
+        values: None,
+        polarity,
+        channel: None,
+        section: non_empty(&cells[SECTION]),
+        expects: None,
+        transform: None,
+        transform_reverse: None,
+        role: None,
+        remarks: Default::default(),
+        ..Default::default()
+    };
+    entry
+}
+
+/// The partial control of a row that names a parameter and no message (`ways: []`): one range on
+/// the entry, from complete bounds, and one default, the CC cell's before the NRPN cell's.
+fn partial_control(row: &Row, identity: &mut (String, String), used: &mut BTreeSet<String>, losses: &mut Vec<Loss>) -> CcEntry {
+    let line = row.line;
+    let mut row_losses = Vec::new();
+    name_identity(identity, row, &mut row_losses);
+    let polarity = polarity_of(row, &mut row_losses);
+    let cc_range = range_of(line, row.cc_bounds, CC_MIN, CC_MAX, &mut row_losses);
+    let nrpn_range = range_of(line, row.nrpn_bounds, NRPN_MIN, NRPN_MAX, &mut row_losses);
+    let nrpn_default_alone = row.cc_default.is_none() && row.nrpn_default.is_some();
+    // Of two ranges that differ, that of the family of the default is the entry's.
+    let range = match (cc_range, nrpn_range) {
+        (Some(c), Some(n)) if c != n => {
+            let (kept, left) = if nrpn_default_alone { (n, [CC_MIN, CC_MAX]) } else { (c, [NRPN_MIN, NRPN_MAX]) };
+            for column in left {
+                lost(&mut row_losses, line, column, "a control without a message has one range, that of the family of its default: this one is left");
+            }
+            Some(kept)
+        }
+        _ => cc_range.or(nrpn_range),
+    };
+    if row.cc_default.is_some() && row.nrpn_default.is_some() {
+        lost(&mut row_losses, line, NRPN_DEFAULT, "a control has one default: the CC's is taken, the NRPN's is left");
+    }
+    let column = if nrpn_default_alone { NRPN_DEFAULT } else { CC_DEFAULT };
+    let mut default = row.cc_default.or(row.nrpn_default);
+    if let (Some(v), Some([lo, hi])) = (default, range) {
+        if v < lo || v > hi {
+            lost(&mut row_losses, line, column, "the default is outside the range of its control");
+            default = None;
+        }
+    }
+    lose_in_column_order(losses, row_losses);
+    let mut entry = control_of(row, polarity, "control".to_string(), used);
+    (entry.range, entry.default) = (range, default);
+    entry
 }
 
 /// What the rows of a file give: their controls, the row (0 for the one under the header) each is
@@ -176,7 +477,7 @@ struct Rows {
     losses: Vec<Loss>,
 }
 
-fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>, taken: &mut BTreeSet<Claim>, channel: Option<u8>) -> Result<Rows, Fault> {
+fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>, base: &[Held], channel: Option<u8>) -> Result<Rows, Fault> {
     let records = csv::parse(text).map_err(|u| invalid(format!("line {}", u.0), "a quoted cell is not closed"))?;
     let Some(head) = records.first() else {
         return Err(invalid("line 1", "the file is empty: the header of the format is missing"));
@@ -185,29 +486,34 @@ fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>
         return Err(invalid("line 1", format!("the header is not the format's: {}", HEADER.join(","))));
     }
 
+    let rows = parse_rows(&records[1..])?;
+    let separated = separated(&rows, base, channel);
+    let mut taken: BTreeMap<Claim, Holder> = BTreeMap::new();
+    for held in base {
+        for claim in &held.claims {
+            taken.entry(*claim).or_insert(Holder::Base(&held.pointer));
+        }
+    }
     let (mut entries, mut from, mut losses) = (Vec::new(), Vec::new(), Vec::new());
-    for (row, record) in records[1..].iter().enumerate() {
-        let (line, cells) = (record.line, &record.cells);
-        if cells.len() != HEADER.len() {
-            return Err(invalid(format!("line {line}"), format!("{} cells, the header has {}", cells.len(), HEADER.len())));
+    for (row, parsed) in rows.iter().enumerate() {
+        // `from` is in the order of the rows: a row it holds is a control.
+        if let Some(first) = parsed.repeats.filter(|first| from.binary_search(first).is_ok()) {
+            lose_what_differs(&mut losses, parsed, &rows[first]);
+            continue;
         }
-        let mut cc = midi_number(cells, line, CC_MSB)?;
-        let mut cc_lsb = midi_number(cells, line, CC_LSB)?;
-        let nrpn_msb = midi_number(cells, line, NRPN_MSB)?;
-        let nrpn_lsb = midi_number(cells, line, NRPN_LSB)?;
-        let (cc_lo, cc_hi) = bounds(cells, line, CC_MIN, CC_MAX)?;
-        let (nrpn_lo, nrpn_hi) = bounds(cells, line, NRPN_MIN, NRPN_MAX)?;
-        let cc_default = number(cells, line, CC_DEFAULT)?;
-        let nrpn_default = number(cells, line, NRPN_DEFAULT)?;
-        if cc.is_none() && cc_lsb.is_some() {
-            return Err(invalid(cell_place(line, CC_LSB), "a CC LSB without its CC"));
-        }
+        let &Row { line, cells, nrpn_msb, nrpn_lsb, cc_default, nrpn_default, .. } = parsed;
+        let (mut cc, mut cc_lsb) = (parsed.cc, parsed.cc_lsb);
         let mut has_nrpn = nrpn_msb.is_some() || nrpn_lsb.is_some();
         if cc.is_none() && !has_nrpn {
-            losses.push(Loss {
-                place: format!("line {line}"),
-                reason: "the row has neither a CC nor an NRPN: it is no control".to_string(),
-            });
+            if cells[NAME].is_empty() {
+                losses.push(Loss {
+                    place: format!("line {line}"),
+                    reason: "the row has neither a parameter name nor a CC or an NRPN: it is no control".to_string(),
+                });
+            } else {
+                entries.push(partial_control(parsed, identity, used, &mut losses));
+                from.push(row);
+            }
             continue;
         }
 
@@ -227,68 +533,38 @@ fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>
                 continue;
             }
         }
-        // A message is claimed once: a way whose message an earlier control holds is left out.
-        let claims_of = |kind: &str, numbers: [Option<u8>; 2]| {
-            let numbers = numbers.into_iter().flatten().map(i64::from).collect();
-            way_claims(&Way { ctrl_type: kind.into(), ctrl_index: Some(numbers), ..Default::default() }, channel)
-        };
-        let cc_claims = claims_of("cc", [cc, cc_lsb]);
-        let nrpn_claims = if has_nrpn { claims_of("nrpn", [nrpn_msb, nrpn_lsb]) } else { Vec::new() };
-        if cc_claims.iter().any(|c| taken.contains(c)) {
-            lost(&mut row_losses, line, CC_MSB, "the CC is already claimed by an earlier control: this way is left out");
-            (cc, cc_lsb) = (None, None);
-        }
-        if nrpn_claims.iter().any(|c| taken.contains(c)) {
-            lost(&mut row_losses, line, NRPN_MSB, "the NRPN is already claimed by an earlier control: this way is left out");
-            has_nrpn = false;
+        // A message is claimed once, unless slices separate it: a way whose message an earlier
+        // control or the base holds is left out. A way admitted on a separated message holds the
+        // slice of its range.
+        let (mut cc_slice, mut nrpn_slice, mut claimed) = (None, None, Vec::new());
+        for (message, range) in parsed.messages() {
+            let is_cc = message.kind == "cc";
+            let claims = message.claims(channel);
+            if separated.contains(&message) {
+                *(if is_cc { &mut cc_slice } else { &mut nrpn_slice }) = range;
+            } else if let Some(holder) = claims.iter().find_map(|c| taken.get(c)) {
+                let (column, kind) = if is_cc { (CC_MSB, "CC") } else { (NRPN_MSB, "NRPN") };
+                lost(&mut row_losses, line, column, &holder.reason(kind));
+                if is_cc {
+                    (cc, cc_lsb) = (None, None);
+                } else {
+                    has_nrpn = false;
+                }
+                continue;
+            }
+            claimed.extend(claims);
         }
         if cc.is_none() && !has_nrpn {
             drop_row(&mut losses, line, row_losses);
             continue;
         }
-        taken.extend(if cc.is_some() { cc_claims } else { Vec::new() });
-        taken.extend(if has_nrpn { nrpn_claims } else { Vec::new() });
-        // An empty cell names nothing; the first name a row gives is the descriptor's.
-        for (column, known, reason) in [
-            (MANUFACTURER, &mut identity.0, "the descriptor names one manufacturer: the first row's"),
-            (DEVICE, &mut identity.1, "the descriptor names one device: the first row's"),
-        ] {
-            let given = &cells[column];
-            if given.is_empty() {
-                continue;
-            }
-            if known.is_empty() {
-                known.clone_from(given);
-            } else if known != given {
-                lost(&mut row_losses, line, column, reason);
-            }
+        for claim in claimed {
+            taken.entry(claim).or_insert(Holder::Line(line));
         }
-
-        let range = |lo: Option<i64>, hi: Option<i64>, min: usize, max: usize, row_losses: &mut Vec<(usize, Loss)>| {
-            match (lo, hi) {
-                (Some(a), Some(b)) => Some([a, b]),
-                (Some(_), None) => {
-                    lost(row_losses, line, min, "a range needs both bounds: the maximum is empty");
-                    None
-                }
-                (None, Some(_)) => {
-                    lost(row_losses, line, max, "a range needs both bounds: the minimum is empty");
-                    None
-                }
-                (None, None) => None,
-            }
-        };
-        let polarity = match cells[ORIENTATION].trim() {
-            "" => None,
-            "0-based" => Some(Polarity::Unipolar),
-            "centered" => Some(Polarity::Bipolar),
-            _ => {
-                lost(&mut row_losses, line, ORIENTATION, "OSD holds `0-based` and `centered`: this word is neither");
-                None
-            }
-        };
+        name_identity(identity, parsed, &mut row_losses);
+        let polarity = polarity_of(parsed, &mut row_losses);
         let cc_range = if cc.is_some() {
-            range(cc_lo, cc_hi, CC_MIN, CC_MAX, &mut row_losses)
+            range_of(line, parsed.cc_bounds, CC_MIN, CC_MAX, &mut row_losses)
         } else {
             for column in [CC_MIN, CC_MAX] {
                 if !cells[column].trim().is_empty() {
@@ -298,7 +574,7 @@ fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>
             None
         };
         let nrpn_range = if has_nrpn {
-            range(nrpn_lo, nrpn_hi, NRPN_MIN, NRPN_MAX, &mut row_losses)
+            range_of(line, parsed.nrpn_bounds, NRPN_MIN, NRPN_MAX, &mut row_losses)
         } else {
             for column in [NRPN_MIN, NRPN_MAX] {
                 if !cells[column].trim().is_empty() {
@@ -316,6 +592,7 @@ fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>
             ctrl_index: Some(vec![i64::from(nrpn_msb.unwrap_or_default()), i64::from(nrpn_lsb.unwrap_or_default())]),
             value_bits: Some(14),
             range: nrpn_range,
+            slice: nrpn_slice,
             ..Default::default()
         });
         let cc_way = cc.map(|_| Way {
@@ -323,6 +600,7 @@ fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>
             ctrl_index: Some([cc, cc_lsb].into_iter().flatten().map(i64::from).collect()),
             value_bits: cc_lsb.map(|_| 14),
             range: cc_range,
+            slice: cc_slice,
             ..Default::default()
         });
         // A default goes to the control of its address, when inside that control's scale: its
@@ -362,18 +640,8 @@ fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>
             }
             _ => (cc_default, nrpn_default),
         };
-        row_losses.sort_by_key(|(column, _)| *column);
-        losses.extend(row_losses.into_iter().map(|(_, l)| l));
+        lose_in_column_order(&mut losses, row_losses);
 
-        let base = {
-            let (section, name) = (slug(&cells[SECTION]), slug(&cells[NAME]));
-            let joined: Vec<&str> = [section.as_str(), name.as_str()].into_iter().filter(|s| !s.is_empty()).collect();
-            if joined.is_empty() {
-                None
-            } else {
-                Some(joined.join("/"))
-            }
-        };
         // The CC is the first way, the NRPN the way after it; a row with an NRPN alone has it first.
         let mut ways: Vec<Way> = cc_way.into_iter().chain(nrpn_way).collect();
         if nrpn_first {
@@ -383,42 +651,17 @@ fn read(text: &str, identity: &mut (String, String), used: &mut BTreeSet<String>
             Some(n) => format!("cc-{n}"),
             None => format!("nrpn-{}-{}", nrpn_msb.map_or(String::new(), |n| n.to_string()), nrpn_lsb.map_or(String::new(), |n| n.to_string())),
         };
-        let control = |ways: Vec<Way>, default: Option<i64>, used: &mut BTreeSet<String>| {
-            let path = base.clone().unwrap_or(fallback);
-            // The default is in the space of the first way's range: when another way is more
-            // precise, that range is the scale the control is read in.
-            let scale = default.and_then(|_| {
-                let first = ways[0].scale();
-                let rest = ways[1..].iter().map(|w| w.scale()[1]).max();
-                rest.is_some_and(|r| r > first[1]).then_some(first)
-            });
-            // The literal survives the addition of a field: `..Default::default()` closes it.
-            #[allow(clippy::needless_update)]
-            let entry = CcEntry {
-                osc: unique(format!("/{path}"), used),
-                title: non_empty(&cells[NAME]),
-                description: non_empty(&cells[DESCRIPTION]),
-                value_description: non_empty(&cells[USAGE]),
-                notes: non_empty(&cells[NOTES]),
-                scale,
-                ways,
-                default,
-                priority: None,
-                step_count: None,
-                values: None,
-                polarity,
-                channel: None,
-                section: Some(cells[SECTION].clone()).filter(|s| !s.is_empty()),
-                expects: None,
-                transform: None,
-                transform_reverse: None,
-                role: None,
-                remarks: Default::default(),
-                ..Default::default()
-            };
-            entry
-        };
-        entries.push(control(ways, cc_default.or(nrpn_default), used));
+        let default = cc_default.or(nrpn_default);
+        // The default is in the space of the first way's range: when another way is more precise,
+        // that range is the scale the control is read in.
+        let scale = default.and_then(|_| {
+            let first = ways[0].scale();
+            let rest = ways[1..].iter().map(|w| w.scale()[1]).max();
+            rest.is_some_and(|r| r > first[1]).then_some(first)
+        });
+        let mut entry = control_of(parsed, polarity, fallback, used);
+        (entry.scale, entry.ways, entry.default) = (scale, ways, default);
+        entries.push(entry);
         from.push(row);
     }
 
@@ -448,6 +691,7 @@ fn why_not_back(pointer: &str, added: bool) -> String {
         "title" if added => "the row needs a name: the export writes the address, which the import reads as the title",
         "value_bits" => "the CSV has no column for the width of a value: the import writes 14 bits for a 14-bit CC pair or an NRPN, none for a CC of one number",
         "range" if added => "the import adds this range, read from the bounds columns: one range of a row goes to both ways",
+        "slice" if !added => "the import writes a slice only on a message that several controls share by disjoint ranges, and it is that range",
         "range" | "scale" | "default" => "the bounds and default columns do not give it back as it is",
         _ if added => "the import of the CSV adds it: the descriptor given does not hold it",
         _ if pointer.starts_with("/cc_params/entries/") && pointer.matches('/').count() == 3 => "no row of the file comes back as this control at this place",
@@ -493,7 +737,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     if let Some(cc) = &d.cc_params {
         for (n, e) in cc.entries.iter().enumerate() {
             let at = |field: &str| format!("/cc_params/entries/{n}/{field}");
-            lose_what_no_way_says(e, n, &mut losses);
+            lose_what_no_export_carries(e, n, &mut losses);
             let mut row = vec![String::new(); HEADER.len()];
             row[MANUFACTURER] = d.device.vendor.clone().unwrap_or_default();
             row[DEVICE] = d.device.name.clone();
@@ -533,7 +777,10 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
             // The ranges of the row. The import gives the one range of a row to both ways: when
             // one way alone has a range and the message of the other implies another scale, both
             // scales are written.
-            let (mut cc_range, mut nrpn_range) = (cc_way.and_then(|w| w.range), nrpn_way.and_then(|w| w.range));
+            // A control without a way has its range on the entry: its row writes it in the CC
+            // columns.
+            let entry_range = e.range.filter(|_| ways.is_empty());
+            let (mut cc_range, mut nrpn_range) = (cc_way.and_then(|w| w.range).or(entry_range), nrpn_way.and_then(|w| w.range));
             if let (Some(c), Some(n)) = (cc_way, nrpn_way) {
                 if c.range.is_some() != n.range.is_some() && c.scale() != n.scale() {
                     (cc_range, nrpn_range) = (Some(c.scale()), Some(n.scale()));
@@ -554,7 +801,14 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
                 let nrpn_column_keeps_order = nrpn_default_comes_first(cc_range.or(nrpn_range), nrpn_range.or(cc_range), v);
                 let shared = cc_scale == Some(reference) && reference_at == nrpn_at && !nrpn_column_keeps_order;
                 let (in_cc, in_nrpn) = (reference_at == cc_at || shared, reference_at == nrpn_at);
-                if in_cc && reference_at.is_some() {
+                if ways.is_empty() {
+                    // The import reads the default of such a row on its range.
+                    if entry_range.is_some_and(|r| r == reference) {
+                        row[CC_DEFAULT] = v.to_string();
+                    } else {
+                        gone(&mut losses, at("default"), "the row of a control without a way gives a default on its range: this one has another scale, or no range");
+                    }
+                } else if in_cc && reference_at.is_some() {
                     row[CC_DEFAULT] = v.to_string();
                 } else if in_nrpn && reference_at.is_some() {
                     row[NRPN_DEFAULT] = v.to_string();
@@ -593,8 +847,10 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
                 }
                 losses.insert(width_loss_at, Loss { place: at(&format!("ways/{m}/value_bits")), reason });
             }
-            // A range the two ways share is written once, in the CC columns.
-            let nrpn_range = nrpn_range.filter(|r| cc_range != Some(*r));
+            // A range the two ways share is written once, in the CC columns, unless the NRPN way
+            // holds a slice: the import reads a slice from the columns of its own message.
+            let nrpn_sliced = nrpn_way.is_some_and(|w| w.slice.is_some());
+            let nrpn_range = nrpn_range.filter(|r| nrpn_sliced || cc_range != Some(*r));
             for (range, min, max) in [(cc_range, CC_MIN, CC_MAX), (nrpn_range, NRPN_MIN, NRPN_MAX)] {
                 if let Some([lo, hi]) = range {
                     row[min] = lo.to_string();
@@ -604,22 +860,6 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
             if let (Some(c), Some(r)) = (cc_at, nrpn_at) {
                 if r < c && !order_kept {
                     gone(&mut reordered, format!("/cc_params/entries/{n}"), "the CSV does not say the order of the ways: the import puts the CC first");
-                }
-            }
-            // A control with no way writes its row, which no import takes for a control, and the
-            // fields only such an entry carries.
-            if ways.is_empty() {
-                gone(&mut losses, format!("/cc_params/entries/{n}"), "the control gives no message: the row has neither a CC nor an NRPN, and an import drops it");
-                for (field, present) in [
-                    ("scale", e.scale.is_some()),
-                    ("range", e.range.is_some()),
-                    ("transmit", e.transmit.is_some()),
-                    ("recognize", e.recognize.is_some()),
-                    ("nrpn_lsb_range", e.nrpn_lsb_range.is_some()),
-                ] {
-                    if present {
-                        gone(&mut losses, at(field), "the CSV writes it for no message: the row does not carry it");
-                    }
                 }
             }
             let cells: Vec<&str> = row.iter().map(String::as_str).collect();

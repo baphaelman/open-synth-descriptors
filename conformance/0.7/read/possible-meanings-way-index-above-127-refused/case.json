@@ -1,0 +1,9 @@
+{
+  "_about": "The ctrlIndex of a way of a meaning follows its kind.",
+  "read": "device",
+  "schema_pointer": "/cc_params/entries/0/possible_meanings/1/ways/0/ctrlIndex/0",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/0/possible_meanings/1/ways/0/ctrlIndex"
+  }
+}

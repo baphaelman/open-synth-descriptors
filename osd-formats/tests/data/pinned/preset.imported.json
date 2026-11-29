@@ -9,6 +9,7 @@
       {
         "osc": "/filter/cutoff",
         "title": "Cutoff",
+        "channel": 0,
         "section": "Filter",
         "ways": [
           {
@@ -37,6 +38,7 @@
             "title": "Square"
           }
         ],
+        "channel": 0,
         "section": "Filter",
         "ways": [
           {

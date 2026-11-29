@@ -1,0 +1,36 @@
+{
+  "_about": "A control with two possible meanings that differ in polarity: each says its own, with no `role_vocabulary` since no meaning has a role.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/cc/100",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                100
+              ]
+            }
+          ],
+          "possible_meanings": [
+            {
+              "title": "Filter release",
+              "polarity": "unipolar"
+            },
+            {
+              "title": "Amplifier attack",
+              "polarity": "bipolar"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

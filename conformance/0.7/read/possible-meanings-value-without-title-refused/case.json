@@ -1,0 +1,9 @@
+{
+  "_about": "The values of a meaning have the form of the values of an entry.",
+  "read": "device",
+  "schema_pointer": "/cc_params/entries/0/possible_meanings/0/values/0",
+  "fault": {
+    "kind": "Missing",
+    "pointer": "/cc_params/entries/0/possible_meanings/0/values/0/title"
+  }
+}

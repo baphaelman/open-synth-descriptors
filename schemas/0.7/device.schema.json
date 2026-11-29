@@ -70,6 +70,28 @@
       "then": {
         "properties": { "params": { "required": ["get_frame", "set_frame", "value_type"] } }
       }
+    },
+    {
+      "if": {
+        "required": ["cc_params"],
+        "properties": {
+          "cc_params": {
+            "type": "object",
+            "required": ["entries"],
+            "properties": {
+              "entries": {
+                "type": "array",
+                "contains": {
+                  "type": "object",
+                  "required": ["possible_meanings"],
+                  "properties": { "possible_meanings": { "type": "array", "contains": { "type": "object", "required": ["role"] } } }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": { "required": ["role_vocabulary"] }
     }
   ],
   "properties": {
@@ -1809,6 +1831,12 @@
             "$ref": "#/$defs/control_reading"
           },
           "description": "The accounts of this control, each with its state and the firmware it holds for. A control without readings is its own reading, with no state."
+        },
+        "possible_meanings": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/possible_meaning" },
+          "description": "What the message of the control may mean when no source says what separates the meanings: two or more, each to be confirmed, in the order written, none preferred. The entry then has no title and no role, its readings no title, and it has no values when a meaning has some. The messages of the ways of the meanings are claimed as those of the control, a message two lists of one control reach counting once."
         }
       },
       "patternProperties": {
@@ -1817,6 +1845,27 @@
         }
       },
       "additionalProperties": false,
+      "allOf": [
+        {
+          "if": { "required": ["possible_meanings"] },
+          "then": {
+            "properties": {
+              "title": { "not": {}, "description": "Refused beside possible_meanings: each meaning has its own." },
+              "role": { "not": {}, "description": "Refused beside possible_meanings: each meaning has its own." },
+              "readings": {
+                "items": { "properties": { "title": { "not": {}, "description": "Refused beside possible_meanings." } } }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": ["possible_meanings"],
+            "properties": { "possible_meanings": { "type": "array", "contains": { "type": "object", "required": ["values"] } } }
+          },
+          "then": { "properties": { "values": { "not": {}, "description": "Refused when a meaning has values." } } }
+        }
+      ],
       "if": {
         "required": ["ways"],
         "properties": { "ways": { "maxItems": 0, "description": "The entry has no way: it is partial." } }
@@ -1833,6 +1882,53 @@
         "osc",
         "ways"
       ]
+    },
+    "possible_meaning": {
+      "type": "object",
+      "description": "One of the meanings the message of a control may have; to be confirmed.",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "description": "The name a person reads of this meaning; never empty." },
+        "role": { "$ref": "#/$defs/role", "description": "What the control does under this meaning, in the words every device shares." },
+        "values": { "$ref": "#/$defs/meaning_values" },
+        "polarity": { "enum": ["unipolar", "bipolar"], "description": "Where the values start under this meaning, when the meanings differ in it: the words of the polarity of a control." },
+        "range": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Lowest and highest value under this meaning, in the reference scale of the control, when the meanings differ in it. The reader refuses a bound outside that scale."
+        },
+        "ways": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/cc_way" },
+          "description": "The messages that reach the control under this meaning, when the meanings differ in them: for it, they stand in place of the ways of the control."
+        }
+      },
+      "patternProperties": {
+          "^_": {
+            "description": "A note for people (provenance, caveats, usage); never read by a program."
+          }
+        },
+      "additionalProperties": false,
+      "required": ["title"]
+    },
+    "meaning_values": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "value": { "type": "integer", "description": "The value, in the reference scale of the control." },
+          "title": { "type": "string", "description": "The name a person reads of this value." }
+        },
+        "patternProperties": {
+          "^_": {
+            "description": "A note for people (provenance, caveats, usage); never read by a program."
+          }
+        },
+        "additionalProperties": false,
+        "required": ["value", "title"]
+      },
+      "description": "The named values of the control under one meaning, in the order written, in the form of the values of an entry."
     },
     "scale": {
       "type": "array",
@@ -2447,7 +2543,7 @@
         "source": {
           "type": "string",
           "minLength": 1,
-          "description": "The id of the source that gave the reading: one of the sources of the file and, for a file with midi_of, of its target."
+          "description": "The id of the source that gave the reading, an entry of sources or midi_of_sources. In a file without midi_of: one of its own entries, an entry marked profile included. For a file with midi_of: an entry written in the file asked for or its midi_of targets, judged at resolution (the file read alone is not refused for it); an entry marked profile that one of these files writes counts, a source the resolution appends from a profile does not."
         },
         "title": {
           "type": "string",

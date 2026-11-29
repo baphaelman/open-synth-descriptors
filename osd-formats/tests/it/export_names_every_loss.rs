@@ -230,8 +230,6 @@ fn the_csv_export_that_writes_no_row_names_the_name_and_the_manufacturer_of_the_
         json!({}),
         json!({"cc_params": {"entries": []}}),
         json!({"commands": [{"osc": "/dump", "frame": [240, 247]}]}),
-        // A row with no CC and no NRPN is no row an import reads.
-        json!({"cc_params": {"entries": [wayless()]}}),
     ] {
         let t = every_loss_is_named(Format::MidiCsv, &small(device.clone(), extra.clone()));
         assert_held(&t, &["/device/name", "/device/vendor"]);

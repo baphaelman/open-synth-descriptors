@@ -117,7 +117,8 @@ fn differences<'a>(given: Option<&'a Value>, back: Option<&'a Value>, at: String
                 differences(object(a, k), object(b, k), format!("{at}/{}", segment(k)), said, out);
             }
         }
-        (Some(Value::Array(a)), b) if matches!(b, Some(Value::Array(_))) || (b.is_none() && said.iter().any(|l| l.place != at && under(&l.place, &at))) => {
+        // A `slice` is one interval: it comes back, or it is named whole.
+        (Some(Value::Array(a)), b) if !at.ends_with("/slice") && (matches!(b, Some(Value::Array(_))) || (b.is_none() && said.iter().any(|l| l.place != at && under(&l.place, &at)))) => {
             let b = b.and_then(Value::as_array);
             for i in 0..a.len().max(b.map_or(0, Vec::len)) {
                 differences(a.get(i), b.and_then(|b| b.get(i)), format!("{at}/{i}"), said, out);

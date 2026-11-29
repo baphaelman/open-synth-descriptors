@@ -1,0 +1,9 @@
+{
+  "_about": "A second control on the message of a control with possible meanings, with nothing to separate them, is refused at its way.",
+  "read": "device",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/1/ways/0"
+  }
+}

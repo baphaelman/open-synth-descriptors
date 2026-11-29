@@ -20,6 +20,8 @@ mod frame;
 mod json;
 mod license;
 mod matching;
+mod meanings;
+mod grouping;
 mod providers;
 mod resolve;
 mod resource;
@@ -33,7 +35,7 @@ mod warnings;
 
 pub use address::{Address, Segment};
 pub use device::{
-    Arg, ArgType, Bank, CcEntry, CcParams, ChannelMode, Command, CustomCommand, Device, DeviceIdRange, DeviceInfo,
+    Arg, ArgType, Bank, CcEntry, CcParams, ChannelMode, Command, ContextDimension, ContextIds, ContextValue, CustomCommand, Device, DeviceIdRange, DeviceInfo,
     DeviceKind, Dump, DumpKind, EndpointRule, Fidelity, FirmwareRule, Forward, Identity, IdentityTo, MatchArg, MidiIn, MidiOut,
     MidiTemplates, MidiType, NamedValue, NamedValues, NoteOff, Direction,
     ParamEntry, Params, Platform, Polarity, PortDirection, PortOperator, PortRule, Pre, Stack, Profile, Programs, Reading, ReadingState, ControlReading, Reply, Scalar, ScriptProfile, Sends, Source,
@@ -48,6 +50,7 @@ pub use firmware::{
 pub use assembly::{judge_needs, resolve_assembly, Assembly, NeedJudgement, PinnedFirmware, PinnedModule, Verdict};
 pub use json::Remarks;
 pub use license::LicenseExpression;
+pub use meanings::PossibleMeaning;
 pub use matching::{match_identity, same_product_instance_id, MatchVerdict, RuleMatch};
 pub use providers::PROVIDERS_VERSION;
 pub use warnings::{warnings, Warning, WarningKind};
@@ -219,11 +222,28 @@ impl std::error::Error for Fault {}
 /// The descriptor of kind `kind` that `text` holds, every field checked
 /// against its version's schema.
 pub fn read(text: &str, kind: Kind) -> Result<Descriptor, Fault> {
+    read_claims(text, kind, Claims::Judged)
+}
+
+/// Whether the reading of a device before 0.7 judges that a message is claimed once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Claims {
+    Judged,
+    /// The conversion to 0.7 groups the controls of one message, then judges the claims.
+    Grouped,
+}
+
+/// [`read`], the claims judged or left to the grouping, as `claims` says.
+fn read_claims(text: &str, kind: Kind, claims: Claims) -> Result<Descriptor, Fault> {
     let v: Value = serde_json::from_str(text).map_err(|e| At::Root.fault(FaultKind::Syntax, e.to_string()))?;
-    read_value(&v, kind)
+    read_value_claims(&v, kind, claims)
 }
 
 pub(crate) fn read_value(v: &Value, kind: Kind) -> Result<Descriptor, Fault> {
+    read_value_claims(v, kind, Claims::Judged)
+}
+
+fn read_value_claims(v: &Value, kind: Kind, claims: Claims) -> Result<Descriptor, Fault> {
     let at = At::Root;
     // A device and a profile judge the keys of their credit in their own reading.
     if !matches!(kind, Kind::Device | Kind::Profile) {
@@ -232,7 +252,7 @@ pub(crate) fn read_value(v: &Value, kind: Kind) -> Result<Descriptor, Fault> {
     Ok(match kind {
         Kind::Device => {
             sound_transfer::check_controls(v, false)?;
-            let mut d = device::read_device(v, &at)?;
+            let mut d = device::read_device_claims(v, &at, claims)?;
             if is_05_form(d.schema) {
                 device::check_capabilities(&d)?;
             }

@@ -1,0 +1,33 @@
+{
+  "_about": "A control with possible meanings and no way is admitted, warned as any entry with no way.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/cc/100",
+          "ways": [],
+          "possible_meanings": [
+            {
+              "title": "Filter release"
+            },
+            {
+              "title": "Amplifier attack"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "warnings": [
+    {
+      "kind": "PartialControl",
+      "pointer": "/cc_params/entries/0"
+    }
+  ]
+}

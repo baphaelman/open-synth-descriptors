@@ -1,0 +1,8 @@
+{
+  "_about": "Two controls whose every key and value are equal are no two meanings: the later is refused, and no text is returned.",
+  "convert": "device",
+  "fault": {
+    "kind": "NotConvertible",
+    "pointer": "/cc_params/entries/1"
+  }
+}

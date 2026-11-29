@@ -1,0 +1,8 @@
+{
+  "_about": "The polarity of a meaning has the words of the polarity of a control.",
+  "read": "device",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/0/possible_meanings/1/polarity"
+  }
+}

@@ -6,9 +6,11 @@ The first behaviour is the one of SyntHub's service. Where the service departs f
 
 ## What the export writes
 
-A device becomes one `MasterDeviceNames` with its `Manufacturer` and `Model`, one `CustomDeviceMode`, one `ChannelNameSet` and the lists the descriptor holds: its controls become a `ControlNameList` (a `Control` is a CC, a 14-bit CC, an NRPN or an RPN), its triggers a `NoteNameList`, its programs a `PatchBank` of `Patch` numbers. The name of a control is its `title`, otherwise the words of its address; a patch with no name is named `<bank> <number>`. `osc_prefix` is lost: MIDNAM names, it does not address. The `Author` holds the credit and the licence of the sources; a device with no `sources` is not exported (`NoSources`). What the DTD cannot hold of the descriptor is in the losses, by its JSON pointer, with its reason; nothing is invented for what the descriptor does not say.
+A device becomes one `MasterDeviceNames` with its `Manufacturer` and `Model`, one `CustomDeviceMode`, one `ChannelNameSet` and the lists the descriptor holds: its controls become a `ControlNameList` (a `Control` is a CC, a 14-bit CC, an NRPN or an RPN), its triggers a `NoteNameList`, its programs a `PatchBank` of `Patch` numbers. The name of a control is its `title`, otherwise the words of its address; a patch with no name is named `<bank> <number>`. `osc_prefix` is lost: MIDNAM names, it does not address. The `Author` holds the credit and the licence of the sources, and the `id` of a source is lost, named in the losses; a device with no `sources` is not exported (`NoSources`). What the DTD cannot hold of the descriptor is in the losses, by its JSON pointer, with its reason; nothing is invented for what the descriptor does not say.
 
 The `values` of a control are written as `ValueNameList` (one `Value` per label, its `Number` and its `Name`) that its `Values` uses by `UsesValueNameList`; equal lists are written once and shared. A control with no `range` is written with the bounds MIDI fixes for its type: 0 to 127 for a 7-bit controller, 0 to 16383 for a 14-bit one, an NRPN or an RPN.
+
+A control with possible meanings (0.7) is written from its own fields, its name drawn from its `osc` address, its values those of the control: never from the title of a meaning, nor from their union, with none of their roles, values, ranges, polarities or ways. The losses name its `possible_meanings`, at `/cc_params/entries/N/possible_meanings`.
 
 ## What the import reads
 

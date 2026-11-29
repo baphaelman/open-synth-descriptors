@@ -17,12 +17,13 @@ fn tag_of(ty: &str) -> &'static str {
     }
 }
 
-/// The highest value MIDI fixes for the kind of a controller entry: 127 for a 7-bit controller,
-/// 16383 for a 14-bit one, an NRPN or an RPN.
+/// The highest value MIDI fixes for a controller entry: 127 for a controller of one number, 16383
+/// for one of two; for an NRPN or an RPN, the one its `value_bits` fixes.
 fn kind_span(way: &Value) -> Option<i64> {
     match (way["ctrlType"].as_str(), way["ctrlIndex"].as_array().map(Vec::len)) {
         (Some("cc"), Some(1)) => Some(127),
-        (Some("cc" | "nrpn" | "rpn"), _) => Some(16383),
+        (Some("cc"), _) => Some(16383),
+        (Some("nrpn" | "rpn"), _) => Some(if way["value_bits"] == 14 { 16383 } else { 127 }),
         _ => None,
     }
 }
@@ -88,6 +89,19 @@ fn every_control_parameter_and_command_comes_back_at_its_address_with_its_argume
     let original = json_of(&d.device);
     let (b, _) = back(&d);
     assert_eq!(carried(&b), carried(&original));
+}
+
+#[test]
+fn a_control_whose_first_way_is_an_nrpn_or_rpn_of_7_bits_without_a_range_comes_back_from_0_to_127() {
+    let d = device_with(json!({"cc_params": {"entries": [
+        {"osc": "/a", "ways": [{"ctrlType": "nrpn", "ctrlIndex": [1, 2], "value_bits": 7}]},
+        {"osc": "/b", "ways": [{"ctrlType": "rpn", "ctrlIndex": [0, 1], "value_bits": 7}]},
+    ]}}));
+    let original = json_of(&d.device);
+    let (b, _) = back(&d);
+    let got = carried(&b);
+    assert_eq!(got.iter().map(|(_, _, r)| r.clone()).collect::<Vec<_>>(), vec![vec![json!({"MIN": 0, "MAX": 127})]; 2]);
+    assert_eq!(got, carried(&original));
 }
 
 #[test]

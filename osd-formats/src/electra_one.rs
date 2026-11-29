@@ -1,12 +1,14 @@
-//! The Electra One preset (JSON, versions 2 and 3): its importer and its exporter. The rules
-//! are those of the maker's page "Preset format description"
-//! (docs.electra.one/developers/presetformat.html, documentation 5.0.0); the fate of each kind
-//! of message and the numbers the export lays out by are in docs/electra-one.md.
+//! The Electra One preset (JSON): its importer, which reads the form of controls (versions 2 and
+//! 3) and the form of tiles, and its exporter, which writes the form of controls. The rules are
+//! those of the maker's page "Preset format description"
+//! (docs.electra.one/developers/presetformat.html, documentation 5.0.0); the form of tiles, the
+//! fate of each kind of message and the numbers the export lays out by are in
+//! docs/electra-one.md.
 
 use crate::importer::{check_source, read_back, slug, unique, way_claims};
 use crate::losses::{segment, Became, Control};
-use crate::{lose_what_no_way_says, Contract, Fault, FaultKind, Loss, Translated};
-use osd::{Address, Algorithm, Arg, ArgType, CcEntry, CcParams, Command, Device, DeviceInfo, Encoding, FramePart, FrameToken, Resolved, Source, Version, Way};
+use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
+use osd::{Address, Algorithm, Arg, ArgType, CcEntry, CcParams, Command, ContextDimension, ContextIds, ContextValue, Device, DeviceInfo, Encoding, FramePart, FrameToken, Resolved, Source, Version, Way};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -35,6 +37,7 @@ const POTS: usize = 12;
 const CONTROLS: usize = 432;
 const SLOTS_PER_PAGE: usize = CONTROL_SETS * POTS;
 const COLUMNS: usize = 6;
+const DEVICES: usize = 32;
 
 fn fault(kind: FaultKind, place: impl Into<String>, rule: impl Into<String>) -> Fault {
     Fault { kind, place: place.into(), rule: rule.into() }
@@ -349,6 +352,14 @@ fn why_unread(pointer: &str, key: &str) -> &'static str {
     let at = |part: &str| pointer.contains(part);
     match block {
         "pages" => "the pages are the look of the preset",
+        "lua" => "a script of the controller: the descriptor holds no script of a preset",
+        "tiles" if key == "deviceId" => "the device a message is sent to is the setting of the controller",
+        "tiles" if key == "name" => "no control or command is carried from this tile: nothing takes its name",
+        "tiles" if key == "id" => "the id of a tile of the preset: the descriptor has no field for it",
+        "tiles" if at("/message/") && ["min", "max", "onValue", "offValue"].contains(&key) => "no range takes this value of the message",
+        "tiles" if at("/message/") => "how the controller encodes or sends the value: the descriptor has no field for it",
+        "tiles" if at("/values/") => "how the value of the tile is shown on the controller",
+        "tiles" => "the look or the behaviour of the tile on the controller: the descriptor says what a device speaks, not a screen",
         "devices" => "the ports, channels and devices of the preset are the setup of the controller",
         "groups" if key == "name" => "no control or command carried is in the group: the descriptor has no section for its name",
         "groups" => "the look of the group on the controller",
@@ -424,6 +435,193 @@ struct From {
     commands: Vec<usize>,
 }
 
+/// The name a value of a preset is known by: its own, or its place in a tile of several values.
+#[derive(PartialEq)]
+enum Known {
+    Name(String),
+    Position(usize),
+}
+
+/// What one presentation of a message shows.
+struct Presentation {
+    kind: String,
+    known_by: Known,
+    device_id: Option<Value>,
+    index: Option<Vec<i64>>,
+    range: Option<[i64; 2]>,
+    scale: [i64; 2],
+    values: Option<osd::NamedValues>,
+    /// Whether it sends relative values: no part of what makes it one value.
+    relative: bool,
+}
+
+impl Presentation {
+    /// Whether both show one value: the device, the message, the range, the named values and the
+    /// name.
+    fn is_same(&self, other: &Presentation) -> bool {
+        self.device_id == other.device_id
+            && self.kind == other.kind
+            && self.index == other.index
+            && self.range.unwrap_or(self.scale) == other.range.unwrap_or(other.scale)
+            && self.values == other.values
+            && self.known_by == other.known_by
+    }
+}
+
+/// What one presentation of a SysEx message shows.
+struct CommandShown {
+    device_id: Option<Value>,
+    frame: Vec<FrameToken>,
+    arg: Option<(ArgType, Option<[i64; 2]>)>,
+    parameter: Option<u64>,
+    known_by: Known,
+}
+
+impl CommandShown {
+    fn is_same(&self, other: &CommandShown) -> bool {
+        let range = |arg: Option<(ArgType, Option<[i64; 2]>)>| arg.map(|(ty, range)| (ty, range.unwrap_or([0, if ty == ArgType::U14 { 16383 } else { 127 }])));
+        self.device_id == other.device_id && self.frame == other.frame && range(self.arg) == range(other.arg) && self.parameter == other.parameter && self.known_by == other.known_by
+    }
+}
+
+/// The pointer and the name of the control or tile a control or command written is shown by.
+type At = (String, String);
+
+/// What is written, in the order of the controls and of the commands of the device.
+#[derive(Default)]
+struct Written {
+    entries: Vec<(Presentation, At)>,
+    /// The entries that claim each message, by claim and by device on a channel.
+    claimed: BTreeMap<ClaimOn, Vec<usize>>,
+    commands: Vec<(CommandShown, At, Option<String>)>,
+}
+
+/// A claim of a way, and the device that tells it apart on its channel.
+type ClaimOn = (crate::importer::Claim, Option<usize>);
+
+impl Written {
+    /// The entries that hold one of these claims, in their order.
+    fn claiming(&self, claims: &[ClaimOn]) -> BTreeSet<usize> {
+        claims.iter().filter_map(|c| self.claimed.get(c)).flatten().copied().collect()
+    }
+
+    fn claim(&mut self, claims: Vec<ClaimOn>, presentation: Presentation, at: At) {
+        for c in claims {
+            self.claimed.entry(c).or_default().push(self.entries.len());
+        }
+        self.entries.push((presentation, at));
+    }
+}
+
+/// The control or tile a value is shown by.
+struct Shown<'a> {
+    here: &'a str,
+    name: &'a str,
+    section: Option<&'a str>,
+    group: Option<usize>,
+}
+
+impl Shown<'_> {
+    /// The keys a control or a command written takes: the name and the name of the group.
+    fn keys(&self) -> impl Iterator<Item = String> + '_ {
+        std::iter::once_with(|| format!("{}/name", self.here)).chain(self.group.into_iter().map(|g| format!("/groups/{g}/name")))
+    }
+
+    /// A value already written, titled `title` by the control at `there`: what this one says the
+    /// same is carried, and another name is lost, once.
+    fn again(&self, there: &str, title: &str, section: Option<&str>, read: &mut ReadKeys, losses: &mut Vec<Loss>) {
+        let name = format!("{}/name", self.here);
+        if self.name == title {
+            read.note(|| name);
+        } else if !losses.iter().any(|l| l.place == name) {
+            loss(losses, name, format!("the value is shown twice and written once, with the title \"{title}\" the one at {there} gives it"));
+        }
+        if self.section == section {
+            read.extend(self.group.map(|g| format!("/groups/{g}/name")));
+        }
+    }
+}
+
+/// Why a way has no channel.
+#[derive(Clone, Copy)]
+enum NoChannel {
+    NoDevice,
+    UnknownDevice,
+    BadChannel,
+}
+
+/// The channels the entries written are on.
+#[derive(Default)]
+struct Channels {
+    /// For each entry written, its device and channel, when it has one.
+    placed: Vec<Option<(usize, u8)>>,
+}
+
+impl Channels {
+    /// The device of the preset `id` designates, and its channel in OSD.
+    fn of(&self, devices: &[Value], id: Option<&Value>) -> (Option<usize>, Result<u8, NoChannel>) {
+        let Some(id) = id else { return (None, Err(NoChannel::NoDevice)) };
+        let Some(d) = devices.iter().position(|d| d.get("id") == Some(id)) else { return (None, Err(NoChannel::UnknownDevice)) };
+        let channel = devices[d].get("channel").and_then(Value::as_u64).filter(|c| (1..=16).contains(c));
+        (Some(d), channel.map(|c| (c - 1) as u8).ok_or(NoChannel::BadChannel))
+    }
+
+    /// Notes the keys that give a carried way its channel, or names why it has none. `message` is
+    /// the pointer of its message.
+    fn carry(&self, designated: Option<&(&Value, String)>, device: Option<usize>, channel: Result<u8, NoChannel>, message: &str, read: &mut ReadKeys, losses: &mut Vec<Loss>) {
+        match channel {
+            Ok(_) => read.extend(device.map(|d| format!("/devices/{d}/channel"))),
+            Err(NoChannel::NoDevice) => loss(losses, message, "no device is designated: the control has no channel"),
+            Err(NoChannel::UnknownDevice) => {
+                let at = designated.map_or(message, |(_, at)| at.as_str());
+                loss(losses, at, "no device of the preset has this id: the control has no channel");
+                return;
+            }
+            Err(NoChannel::BadChannel) => {
+                // One loss per device, whatever the number of its controls.
+                if let Some(at) = device.map(|d| format!("/devices/{d}/channel")).filter(|at| !losses.iter().any(|l| l.place == *at)) {
+                    loss(losses, at, "the channel of a device is a whole number from 1 to 16: its controls have no channel");
+                }
+            }
+        }
+        read.extend(designated.map(|(_, at)| at.clone()));
+    }
+
+    /// The dimension `device` of the contexts, when two devices of the entries written share a
+    /// channel: one value for each such device, named by its ways.
+    fn contexts(&self, devices: &[Value], entries: &mut [CcEntry], read: &mut ReadKeys) -> Option<BTreeMap<String, ContextDimension>> {
+        let mut on: BTreeMap<u8, BTreeSet<usize>> = BTreeMap::new();
+        for &(d, c) in self.placed.iter().flatten() {
+            on.entry(c).or_default().insert(d);
+        }
+        let shared: BTreeSet<usize> = on.into_values().filter(|d| d.len() > 1).flatten().collect();
+        let mut ids = BTreeMap::new();
+        let mut values = Vec::new();
+        for d in shared {
+            let id = match devices[d].get("id") {
+                Some(Value::String(s)) if !s.is_empty() => s.clone(),
+                Some(Value::Number(n)) => n.to_string(),
+                _ => continue,
+            };
+            let mut value = ContextValue { id: Some(id.clone()), channel: None, remarks: Default::default() };
+            for key in ["name", "port"] {
+                if let Some(given) = devices[d].get(key) {
+                    value.remarks.insert(format!("_{key}"), given.clone());
+                    read.note(|| format!("/devices/{d}/{key}"));
+                }
+            }
+            ids.insert(d, id);
+            values.push(value);
+        }
+        for (entry, placed) in entries.iter_mut().zip(&self.placed) {
+            if let Some(id) = placed.and_then(|(d, _)| ids.get(&d)) {
+                entry.ways[0].held_in = Some(BTreeMap::from([("device".to_string(), ContextIds::One(id.clone()))]));
+            }
+        }
+        (!values.is_empty()).then(|| BTreeMap::from([("device".to_string(), ContextDimension { values, remarks: Default::default() })]))
+    }
+}
+
 /// The device a preset gives, before the reader of `osd` judges it, and where it comes from. The
 /// keys it does not read are among the losses only when `read` notes the keys.
 fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Translated<Device>, From), Fault> {
@@ -434,16 +632,27 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
     let Some(root) = document.as_object() else {
         return Err(invalid("", "a preset is a JSON object"));
     };
-    match root.get("version").and_then(Value::as_i64) {
-        Some(2 | 3) => {}
-        Some(v) => return Err(invalid("/version", format!("version {v}: the maker documents 2 and 3"))),
-        None => return Err(invalid("/version", "a preset has a version, 2 or 3")),
+    // The form of tiles holds `tiles` and no `controls`.
+    let tiled = root.contains_key("tiles") && !root.contains_key("controls");
+    if tiled {
+        if root.get("schemaVersion").is_some_and(|v| !matches!(v.as_i64(), Some(2 | 3))) {
+            return Err(invalid("/schemaVersion", "a preset of tiles has no `schemaVersion`, or 2 or 3"));
+        }
+    } else {
+        match root.get("version").and_then(Value::as_i64) {
+            Some(2 | 3) => {}
+            Some(v) => return Err(invalid("/version", format!("version {v}: the maker documents 2 and 3"))),
+            None => return Err(invalid("/version", "a preset has a version, 2 or 3")),
+        }
     }
-    let Some(controls) = root.get("controls").and_then(Value::as_array) else {
-        return Err(invalid("/controls", "a preset has an array of controls"));
+    // The list of what the preset shows, and what the form calls one of it.
+    let (list, noun) = if tiled { ("tiles", "tile") } else { ("controls", "control") };
+    let Some(controls) = root.get(list).and_then(Value::as_array) else {
+        return Err(invalid(format!("/{list}"), format!("a preset has an array of {list}")));
     };
     let groups: Vec<(Value, Option<String>)> = root
         .get("groups")
+        .filter(|_| !tiled)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -452,34 +661,48 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
 
     let mut losses = Vec::new();
     // The keys the import follows or carries: every other one is named at the end.
-    read.extend(["version", "name", "controls", "groups", "devices", "overlays"].iter().map(|k| format!("/{k}")));
+    let top: &[&str] = if tiled { &["schemaVersion", "name", "tiles", "devices"] } else { &["version", "name", "controls", "groups", "devices", "overlays"] };
+    read.extend(top.iter().map(|k| format!("/{k}")));
     read.extend((0..groups.len()).map(|n| format!("/groups/{n}/id")));
-    for (d, device) in root.get("devices").and_then(Value::as_array).into_iter().flatten().enumerate() {
-        read.note(|| format!("/devices/{d}/messages"));
+    let devices: &[Value] = root.get("devices").and_then(Value::as_array).map_or(&[], Vec::as_slice);
+    for (d, device) in devices.iter().enumerate() {
+        read.extend(["id", "messages"].iter().map(|k| format!("/devices/{d}/{k}")));
         let messages = device.get("messages").and_then(Value::as_array).map_or(0, Vec::len);
         read.extend((0..messages).map(|m| format!("/devices/{d}/messages/{m}/id")));
     }
-    let overlays: &[Value] = root.get("overlays").and_then(Value::as_array).map_or(&[], Vec::as_slice);
+    let overlays: &[Value] = root.get("overlays").filter(|_| !tiled).and_then(Value::as_array).map_or(&[], Vec::as_slice);
     // The overlays a carried control refers to: their labels are its `values`.
     let mut overlays_read: BTreeSet<usize> = BTreeSet::new();
     // The items, by overlay and index, that the `values` of at least one control hold.
     let mut items_carried: BTreeSet<(usize, usize)> = BTreeSet::new();
 
     let mut from = From::default();
-    let (mut entries, mut commands, mut used) = (Vec::new(), Vec::new(), BTreeSet::new());
-    // The messages the controls written claim: no channel is written, `deviceId` being the setup
-    // of the controller.
-    let mut taken = BTreeSet::new();
+    let (mut entries, mut commands, mut used) = (Vec::<CcEntry>::new(), Vec::new(), BTreeSet::new());
+    // What the controls and commands written are, to tell a later presentation of them, and the
+    // entries that claim each message.
+    let mut written = Written::default();
+    let mut channels = Channels::default();
     let mut parameter_numbers = Map::new();
     for (n, c) in controls.iter().enumerate() {
-        let here = format!("/controls/{n}");
+        let here = format!("/{list}/{n}");
         let Some(c) = c.as_object() else {
-            return Err(invalid(here, "a control is a JSON object"));
+            return Err(invalid(here, format!("a {noun} is a JSON object")));
         };
-        read.extend(["groupId", "values"].iter().map(|k| format!("{here}/{k}")));
+        // A label or a group shows no value: nothing of it is read.
+        if tiled && matches!(c.get("type").and_then(Value::as_str), Some("label" | "group")) {
+            continue;
+        }
+        if tiled && !c.contains_key("values") && (c.contains_key("msg") || c.contains_key("parameterId")) {
+            loss(&mut losses, here, "the tile holds its message itself (`msg`, `parameterId`) and no `values`: a form the import does not read");
+            continue;
+        }
+        if !tiled {
+            read.note(|| format!("{here}/groupId"));
+        }
+        read.note(|| format!("{here}/values"));
         let pad = c.get("type").and_then(Value::as_str) == Some("pad");
         let name = c.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-        let group = match c.get("groupId") {
+        let group = match c.get("groupId").filter(|_| !tiled) {
             None | Some(Value::Null) => None,
             Some(id) => match groups.iter().position(|(g, _)| g == id) {
                 Some(g) => Some(g),
@@ -487,10 +710,8 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
             },
         };
         let section = group.and_then(|g| groups[g].1.clone());
-        // What a control or a command written takes of its control: the name and the section.
-        let named = || std::iter::once_with(|| format!("{here}/name")).chain(group.into_iter().map(|g| format!("/groups/{g}/name")));
         let Some(values) = c.get("values").and_then(Value::as_array) else {
-            loss(&mut losses, format!("{here}/values"), "the control has no value: no message to carry");
+            loss(&mut losses, format!("{here}/values"), format!("the {noun} has no value: no message to carry"));
             continue;
         };
         for (m, v) in values.iter().enumerate() {
@@ -499,6 +720,15 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
                 return Err(invalid(at, "a value is a JSON object"));
             };
             let overlay_at = v.get("overlayId").and_then(|id| overlays.iter().position(|o| o.get("id") == Some(id)));
+            // The name the value is known by: that of its control when it is alone.
+            let known_by = match (values.len(), v.get("id").filter(|_| !tiled)) {
+                (1, _) => Known::Name(name.to_lowercase()),
+                (_, Some(Value::String(id))) => Known::Name(id.to_lowercase()),
+                (_, Some(id)) => Known::Name(id.to_string()),
+                (_, None) => Known::Position(m),
+            };
+            // What a control or a command written takes of its control: the name and the section.
+            let shown = Shown { here: &here, name: &name, section: section.as_deref(), group };
             let Some(message) = v.get("message") else {
                 loss(&mut losses, at, "the value has no message");
                 continue;
@@ -517,6 +747,12 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
                 Some(Value::String(k)) if KINDS.contains(&k.as_str()) => k.as_str(),
                 Some(_) => return Err(invalid(format!("{at}/type"), "the type is one of the documented message types")),
             };
+            // The device of the value: that of its message, else that of its tile or control.
+            let designated = match message.get("deviceId").filter(|id| !id.is_null()) {
+                Some(id) => Some((id, format!("{at}/deviceId"))),
+                None => c.get("deviceId").filter(|id| !id.is_null()).map(|id| (id, format!("{here}/deviceId"))),
+            };
+            let device_id = designated.as_ref().map(|(id, _)| (*id).clone());
             let title = |name: &str| (!name.is_empty()).then(|| name.to_string());
             match kind {
                 "cc7" | "cc14" | "nrpn" | "rpn" | "relcc" => {
@@ -538,22 +774,92 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
                     if kind == "relcc" || relative == Some(true) {
                         (way.transmit, way.recognize) = (Some(osd::Direction::Relative), Some(osd::Direction::Relative));
                     }
-                    // A message is claimed once: a control whose message an earlier one holds is
-                    // not written.
-                    let claims = way_claims(&way, None);
-                    if claims.iter().any(|c| taken.contains(c)) {
-                        loss(&mut losses, at, "the message is already claimed by an earlier control: this control is not written");
-                        lose_bounds(v, &value_at, "the bound of a control that is not written: an earlier one claims its message", &mut losses);
-                        continue;
-                    }
-                    taken.extend(claims);
-                    way.range = message_range(message, v, &value_at, pad, way.scale(), &mut read, &mut losses)?;
-                    read.extend(["type", "parameterNumber"].iter().map(|k| format!("{at}/{k}")));
+                    // What the presentation reads and loses counts when it is written, or is one a
+                    // control written already shows.
+                    let mut own = ReadKeys(read.0.is_some().then(BTreeSet::new));
+                    let mut own_losses = Vec::new();
+                    way.range = message_range(message, v, &value_at, pad, way.scale(), &mut own, &mut own_losses)?;
+                    own.extend(["type", "parameterNumber"].iter().map(|k| format!("{at}/{k}")));
                     // A relative CC is relative by its type: its `relative` key says nothing more.
                     if relative.is_some() && (kind != "relcc" || relative == Some(true)) {
-                        read.note(|| format!("{at}/relative"));
+                        own.note(|| format!("{at}/relative"));
                     }
-                    read.extend(named());
+                    let scale = way.scale();
+                    let (mut values, mut overlay_read, mut items) = (None, None, BTreeSet::new());
+                    let control = if name.is_empty() { format!("the {noun} at {here}") } else { format!("the {noun} \"{name}\"") };
+                    if let Some(o) = overlay_at {
+                        overlay_read = Some(o);
+                        own.extend(["id", "items"].iter().map(|k| format!("/overlays/{o}/{k}")));
+                        values = overlay_values(&overlays[o], o, scale, &control, &mut items, &mut own_losses);
+                    }
+                    if let Some(texts) = v.get("textValues").filter(|_| tiled) {
+                        let texts_at = format!("{value_at}/textValues");
+                        own.note(|| texts_at.clone());
+                        let mut carried = BTreeSet::new();
+                        match texts {
+                            Value::Array(list) => values = named_values(list, &texts_at, scale, &control, &mut carried, &mut own_losses),
+                            _ => loss(&mut own_losses, &texts_at, format!("{control}: the text values are no list")),
+                        }
+                        own.extend(carried.iter().flat_map(|i| ["value", "label"].map(|k| format!("{texts_at}/{i}/{k}"))));
+                    }
+                    let (device, channel) = channels.of(devices, designated.as_ref().map(|(id, _)| *id));
+                    let presentation = Presentation {
+                        kind: kind.to_string(),
+                        known_by,
+                        device_id: device_id.clone(),
+                        index: way.ctrl_index.clone(),
+                        range: way.range,
+                        scale,
+                        values: values.clone(),
+                        relative: way.transmit == Some(osd::Direction::Relative),
+                    };
+                    // A way without a channel is claimed against every other without one.
+                    let claims: Vec<_> = way_claims(&way, channel.ok()).into_iter().map(|c| (c, channel.ok().and(device))).collect();
+                    let beside = written.claiming(&claims);
+                    let twin = beside.iter().copied().find(|&k| written.entries[k].0.is_same(&presentation));
+                    if twin.is_none() {
+                        let apart = |k: &usize| {
+                            let (other, _) = &written.entries[*k];
+                            other.index == presentation.index && matches!((other.range, way.range), (Some([a, b]), Some([c, d])) if a <= b && c <= d && (b < c || d < a))
+                        };
+                        if let Some(&k) = beside.iter().find(|k| !apart(k)) {
+                            let (there, other) = &written.entries[k].1;
+                            loss(
+                                &mut losses,
+                                at,
+                                format!(
+                                    "the message is already claimed by an earlier control: this control is not written; {here} \"{name}\" shares it with {there} \"{other}\", and no ranges that do not touch tell them apart"
+                                ),
+                            );
+                            lose_bounds(v, &value_at, "the bound of a control that is not written: an earlier one claims its message", &mut losses);
+                            continue;
+                        }
+                    }
+                    // The presentation is carried: so are its device and channel.
+                    read.extend(own.0.into_iter().flatten());
+                    losses.append(&mut own_losses);
+                    channels.carry(designated.as_ref(), device, channel, &at, &mut read, &mut losses);
+                    overlays_read.extend(overlay_read);
+                    items_carried.append(&mut items);
+                    if let Some(k) = twin {
+                        let (kept, (there, title)) = &written.entries[k];
+                        if kept.relative != (way.transmit == Some(osd::Direction::Relative)) {
+                            let key = if message.contains_key("relative") { format!("{at}/relative") } else { at.clone() };
+                            let (this, first) = if kept.relative { ("absolute", "relative") } else { ("relative", "absolute") };
+                            loss(&mut losses, key, format!("the value is shown twice and written once: it is {this} here and {first} at {there}, whose direction the control keeps"));
+                        }
+                        shown.again(there, title, entries[k].section.as_deref(), &mut read, &mut losses);
+                        continue;
+                    }
+                    read.extend(shown.keys());
+                    // Presentations of one message are told apart by their ranges.
+                    for &k in &beside {
+                        let other: &mut CcEntry = &mut entries[k];
+                        other.ways[0].slice = other.ways[0].range;
+                        way.slice = way.range;
+                    }
+                    written.claim(claims, presentation, (here.clone(), name.clone()));
+                    channels.placed.push(device.zip(channel.ok()));
                     let path = {
                         let (s, n) = (slug(section.as_deref().unwrap_or("")), slug(&name));
                         let joined: Vec<&str> = [s.as_str(), n.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
@@ -563,19 +869,18 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
                             joined.join("/")
                         }
                     };
-                    let scale = way.scale();
                     // The literal survives the addition of a field: `..Default::default()` closes it.
                     #[allow(clippy::needless_update)]
-                    let mut entry = CcEntry {
+                    let entry = CcEntry {
                         osc: unique(format!("/{path}"), &mut used),
                         title: title(&name),
                         ways: vec![way],
                         default: None,
                         priority: None,
                         step_count: None,
-                        values: None,
+                        values,
                         polarity: None,
-                        channel: None,
+                        channel: channel.ok(),
                         section: section.clone(),
                         expects: None,
                         transform: None,
@@ -584,12 +889,6 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
                         remarks: Default::default(),
                         ..Default::default()
                     };
-                    if let Some(o) = overlay_at {
-                        overlays_read.insert(o);
-                        read.extend(["id", "items"].iter().map(|k| format!("/overlays/{o}/{k}")));
-                        let control = if name.is_empty() { format!("the control at {here}") } else { format!("the control \"{name}\"") };
-                        entry.values = overlay_values(&overlays[o], o, scale, &control, &mut items_carried, &mut losses);
-                    }
                     entries.push(entry);
                     from.entries.push(n);
                 }
@@ -601,7 +900,7 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
                     let mut direction = message.get("direction").map(|d| (d.clone(), format!("{at}/direction")));
                     let template = match message.get("data") {
                         Some(Value::Array(data)) => Ok((format!("{at}/data"), data)),
-                        Some(id @ Value::Number(_)) => match named_template(root, message.get("deviceId"), id) {
+                        Some(id @ Value::Number(_)) => match named_template(root, device_id.as_ref(), id) {
                             Some((held, template)) => {
                                 let own = template.get("direction").map(|d| (d.clone(), format!("{held}/direction")));
                                 direction = direction.or(own);
@@ -680,8 +979,20 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
                     // The template and the direction that decided it is sent, where a device holds them.
                     read.extend(template.ok().map(|(held, _)| held));
                     read.extend(direction.map(|(_, at)| at));
-                    read.extend(named());
                     frame.push(FrameToken::Byte(0xF7));
+                    let command = CommandShown {
+                        device_id,
+                        frame: frame.clone(),
+                        arg: args.as_ref().map(|a| (a.ty, a.range)),
+                        parameter: message.get("parameterNumber").and_then(Value::as_u64),
+                        known_by,
+                    };
+                    if let Some((_, (there, title), section)) = written.commands.iter().find(|(c, ..)| c.is_same(&command)) {
+                        shown.again(there, title, section.as_deref(), &mut read, &mut losses);
+                        continue;
+                    }
+                    read.extend(shown.keys());
+                    written.commands.push((command, (here.clone(), name.clone()), section.clone()));
                     let path = {
                         let (s, n) = (slug(section.as_deref().unwrap_or("")), slug(&name));
                         let joined: Vec<&str> = [s.as_str(), n.as_str()].into_iter().filter(|x| !x.is_empty()).collect();
@@ -729,6 +1040,7 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
         loss(&mut losses, format!("/overlays/{n}"), "the list of labels is the look of the preset: no control of the descriptor uses it");
     }
     read.extend(items_carried.iter().flat_map(|(o, i)| ["value", "label"].map(|k| format!("/overlays/{o}/items/{i}/{k}"))));
+    let contexts = channels.contexts(devices, &mut entries, &mut read);
     if let Some(read) = &read.0 {
         let held: BTreeSet<String> = losses.iter().map(|l| l.place.clone()).collect();
         name_unread(document, &mut String::new(), read, &held, &mut losses);
@@ -762,7 +1074,7 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
         },
         capabilities: None,
         midi_of: None,
-        contexts: None,
+        contexts,
         loads_sounds_of: None,
         sound_transfers: None,
         resources: None,
@@ -787,19 +1099,29 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
     Ok((Translated { value: device, lost: losses }, from))
 }
 
-/// The named values of a control from the overlay of index `o`, in its order: each item with a
-/// text label and a whole value inside `scale`, the scale of the way of the control, bounds
-/// included, and noted in `carried`. Any other item is a loss that names the control; `None`
-/// when no value remains.
-fn overlay_values(overlay: &Value, o: usize, [low, high]: [i64; 2], control: &str, carried: &mut BTreeSet<(usize, usize)>, losses: &mut Vec<Loss>) -> Option<osd::NamedValues> {
+/// The named values of a control from the overlay of index `o`, as [`named_values`] reads its
+/// items, each carried one noted in `carried`.
+fn overlay_values(overlay: &Value, o: usize, scale: [i64; 2], control: &str, carried: &mut BTreeSet<(usize, usize)>, losses: &mut Vec<Loss>) -> Option<osd::NamedValues> {
+    let at = format!("/overlays/{o}/items");
     let items = match overlay.get("items") {
         None => return None,
         Some(Value::Array(items)) => items,
         Some(_) => {
-            loss(losses, format!("/overlays/{o}/items"), format!("{control}: the items of the overlay are no list"));
+            loss(losses, at, format!("{control}: the items of the overlay are no list"));
             return None;
         }
     };
+    let mut kept = BTreeSet::new();
+    let values = named_values(items, &at, scale, control, &mut kept, losses);
+    carried.extend(kept.into_iter().map(|i| (o, i)));
+    values
+}
+
+/// The named values of a control from the list at `at`, in its order: each item with a text label
+/// and a whole value inside `scale`, the scale of the way of the control, bounds included, its
+/// index noted in `carried`. Any other item is a loss that names the control; `None` when no value
+/// remains.
+fn named_values(items: &[Value], at: &str, [low, high]: [i64; 2], control: &str, carried: &mut BTreeSet<usize>, losses: &mut Vec<Loss>) -> Option<osd::NamedValues> {
     let mut values = Vec::new();
     for (i, item) in items.iter().enumerate() {
         let reason = match (item.get("label").and_then(Value::as_str), item.get("value").and_then(Value::as_i64)) {
@@ -808,11 +1130,11 @@ fn overlay_values(overlay: &Value, o: usize, [low, high]: [i64; 2], control: &st
             (_, Some(value)) if value < low || value > high => format!("the value {value} is outside the scale {low}..{high}"),
             (Some(title), Some(value)) => {
                 values.push(osd::NamedValue { value, title: title.to_string(), remarks: Default::default() });
-                carried.insert((o, i));
+                carried.insert(i);
                 continue;
             }
         };
-        loss(losses, format!("/overlays/{o}/items/{i}"), format!("{control}: {reason}"));
+        loss(losses, format!("{at}/{i}"), format!("{control}: {reason}"));
     }
     (!values.is_empty()).then(|| osd::NamedValues(values))
 }
@@ -919,6 +1241,11 @@ struct Item {
     relative: bool,
     message: Message,
     look: Look,
+    /// What the device of the preset the message designates stands for: its channel, 1 to 16,
+    /// and the value of the context `device`.
+    on: (u8, Option<String>),
+    /// The id of that device, once the devices are chosen.
+    device: u8,
 }
 
 /// The first `max` characters of a text.
@@ -988,9 +1315,21 @@ fn address_text(a: &Address) -> String {
     }
 }
 
-fn entry_item(n: usize, e: &CcEntry, losses: &mut Vec<Loss>) -> Option<Item> {
+/// The channel a way is written on, 1 to 16: that of its entry, else of its table, else of the
+/// value of a context its `in` names alone, else 1.
+fn written_channel(d: &Device, e: &CcEntry, way: &Way) -> u8 {
+    let of_context = || {
+        way.held_in.iter().flatten().find_map(|(dimension, ids)| {
+            let [id] = ids.ids() else { return None };
+            d.contexts.as_ref()?.get(dimension)?.values.iter().find(|v| v.id.as_ref() == Some(id))?.channel
+        })
+    };
+    e.channel.or_else(|| d.cc_params.as_ref()?.channel).or_else(of_context).map_or(1, |c| c + 1)
+}
+
+fn entry_item(d: &Device, n: usize, e: &CcEntry, losses: &mut Vec<Loss>) -> Option<Item> {
     let at = format!("/cc_params/entries/{n}");
-    lose_what_no_way_says(e, n, losses);
+    lose_what_no_export_carries(e, n, losses);
     let name = e.title.clone()
         .or_else(|| Some(readable(&e.role.as_ref()?.setting)).filter(|s| !s.is_empty()))
         .unwrap_or_else(|| last_segment(&e.osc));
@@ -1026,7 +1365,12 @@ fn entry_item(n: usize, e: &CcEntry, losses: &mut Vec<Loss>) -> Option<Item> {
     };
     let range = way.range.filter(|_| way_note(way).is_none());
     let relative = way.transmit == Some(osd::Direction::Relative);
-    Some(Item { source: Origin::Entry(n, chosen), name, section: e.section.clone(), range, scale: Some(scale), relative, message, look })
+    let context = way.held_in.as_ref().and_then(|i| match i.get("device")?.ids() {
+        [id] => Some(id.clone()),
+        _ => None,
+    });
+    let on = (written_channel(d, e, way), context);
+    Some(Item { source: Origin::Entry(n, chosen), name, section: e.section.clone(), range, scale: Some(scale), relative, message, look, on, device: 1 })
 }
 
 /// The message of a preset a way is, with the kind the preset names it; `None` for a way of a kind
@@ -1131,7 +1475,8 @@ fn command_item(n: usize, c: &Command, losses: &mut Vec<Loss>) -> Option<Item> {
     let scale = arg.map(|a| a.range.unwrap_or([0, if a.ty == ArgType::U14 { 16383 } else { 127 }]));
     // A pad sends its on and off values only: a command with an argument is a fader.
     let look = if arg.is_some() { Look::Fader } else { Look::Pad };
-    Some(Item { source: Origin::Command(n), name, section: c.section.clone(), range, scale, relative: false, message: Message::Sysex(data), look })
+    // A SysEx message has no channel: its device is chosen with those of the ways.
+    Some(Item { source: Origin::Command(n), name, section: c.section.clone(), range, scale, relative: false, message: Message::Sysex(data), look, on: (1, None), device: 1 })
 }
 
 /// Why the import of the preset written does not give a field back, by its pointer; `added`: the
@@ -1141,6 +1486,12 @@ fn why_not_back(pointer: &str, added: bool) -> String {
     let item = |list: &str| pointer.strip_prefix(list).is_some_and(|n| !n.is_empty() && !n.contains('/'));
     let reason = match field {
         _ if item("/cc_params/entries/") || item("/commands/") => "the preset written gives no control, or no command, back as this one at this place",
+        _ if pointer.starts_with("/contexts") || pointer.ends_with("/in") || pointer.contains("/in/") => {
+            "the preset has devices, not contexts: the import declares `contexts.device` only for devices that share a channel, with their ids"
+        }
+        "slice" => "the import gives a slice, equal to the range, only to ways of one message that their ranges tell apart",
+        "channel" if added => "the preset writes each control on the channel of a device: the import adds it",
+        "channel" => "the import reads the channel of the device a control is written on",
         "osc_prefix" => "the preset has no field for it: the import builds the prefix from the name of the preset",
         "osc" => "the preset has no field for an address: the import builds it from the group and the name",
         "name" if pointer == "/device/name" => "the preset cuts the name",
@@ -1148,13 +1499,66 @@ fn why_not_back(pointer: &str, added: bool) -> String {
         "value_bits" => "the preset does not say the width of a value: the import reads 7 bits for a CC of one number, 14 for a 14-bit CC, an NRPN or an RPN",
         "range" => "the message range and the value bounds written do not give it back as it is",
         "transmit" | "recognize" => "a message of the preset is relative or not, for both directions",
-        "channel" => "the channel of a preset belongs to its devices, which the export does not describe",
         "expects" => "the preset has no field for it: it only chooses a pad or a list",
         _ if added => "the import of the preset adds it: the descriptor given does not hold it",
         _ if pointer.starts_with("/cc_params") || pointer.starts_with("/commands") || pointer.starts_with("/device") => "the preset has no field for it",
         _ => "the preset carries controls and SysEx messages only",
     };
     reason.to_string()
+}
+
+/// The devices of the preset written, each item given the id of its own: one per channel and
+/// per value of the context `device` of the ways written, and one for the commands when no way
+/// gives any. An item that would need a device past the last the preset holds is not written. A
+/// value of the context whose id is that of a device gives it, when no other channel took it; the
+/// devices are in the order of those values, then of the items.
+fn devices_of(d: &Device, preset_name: &str, items: &mut Vec<Item>, losses: &mut Vec<Loss>) -> Vec<Value> {
+    let mut keys: Vec<(u8, Option<String>)> = Vec::new();
+    items.retain(|i| {
+        if matches!(i.source, Origin::Command(_)) || keys.contains(&i.on) {
+            return true;
+        }
+        if keys.len() == DEVICES {
+            loss(losses, i.source.pointer(), format!("a preset holds at most {DEVICES} devices: this control would need one more"));
+            return false;
+        }
+        keys.push(i.on.clone());
+        true
+    });
+    if keys.is_empty() {
+        keys.push((1, None));
+    }
+    let mut ids: Vec<Option<u8>> = vec![None; keys.len()];
+    for (k, (_, context)) in keys.iter().enumerate() {
+        let own = context.as_ref().and_then(|c| c.parse::<u8>().ok().filter(|n| (1..=DEVICES as u8).contains(n) && n.to_string() == *c));
+        ids[k] = own.filter(|n| !ids.contains(&Some(*n)));
+    }
+    for k in 0..ids.len() {
+        if ids[k].is_none() {
+            ids[k] = (1..=DEVICES as u8).find(|n| !ids.contains(&Some(*n)));
+        }
+    }
+    let ids: Vec<u8> = ids.into_iter().map(|n| n.expect("no more devices than ids")).collect();
+    for i in items.iter_mut() {
+        i.device = match i.source {
+            Origin::Command(_) => ids[0],
+            Origin::Entry(..) => ids[keys.iter().position(|k| *k == i.on).expect("the device of each way is among them")],
+        };
+    }
+    let contexts: &[ContextValue] = d.contexts.as_ref().and_then(|c| c.get("device")).map_or(&[], |c| c.values.as_slice());
+    let mut devices: Vec<(usize, Value)> = keys
+        .iter()
+        .zip(&ids)
+        .map(|((channel, context), id)| {
+            let rank = context.as_ref().and_then(|c| contexts.iter().position(|v| v.id.as_ref() == Some(c)));
+            let note = |key: &str| rank.and_then(|r| contexts[r].remarks.get(key));
+            let name = note("_name").and_then(Value::as_str).map_or_else(|| preset_name.to_string(), |n| cut(n, PRESET_NAME_MAX));
+            let port = note("_port").and_then(Value::as_u64).filter(|p| (1..=2).contains(p)).unwrap_or(1);
+            (rank.unwrap_or(contexts.len()), json!({"id": id, "name": name, "port": port, "channel": channel}))
+        })
+        .collect();
+    devices.sort_by_key(|(rank, _)| *rank);
+    devices.into_iter().map(|(_, d)| d).collect()
 }
 
 /// The message of a control to place (page, "Message").
@@ -1167,7 +1571,7 @@ fn message_json(item: &Item) -> Value {
         Message::Rpn(n) => ("rpn", "parameterNumber", json!(n)),
         Message::Sysex(data) => ("sysex", "data", json!(data)),
     };
-    let mut m = json!({"type": kind, "deviceId": 1});
+    let mut m = json!({"type": kind, "deviceId": item.device});
     m[key] = written;
     match item.message {
         Message::Relcc(_) => m["relative"] = json!("twosComplement"),
@@ -1220,12 +1624,15 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     let mut items = Vec::new();
     if let Some(cc) = &d.cc_params {
         for (n, e) in cc.entries.iter().enumerate() {
-            items.extend(entry_item(n, e, &mut losses));
+            items.extend(entry_item(d, n, e, &mut losses));
         }
     }
     for (n, c) in d.commands.iter().flatten().enumerate() {
         items.extend(command_item(n, c, &mut losses));
     }
+
+    let preset_name = cut(&info.name, PRESET_NAME_MAX);
+    let devices = devices_of(d, &preset_name, &mut items, &mut losses);
 
     // By section, in the order the descriptor first names each; the descriptor's order within one.
     let mut sections: Vec<Option<String>> = Vec::new();
@@ -1361,12 +1768,12 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
         "name": preset_name,
         "projectId": id,
         "pages": (1..=pages).map(|p| json!({"id": p, "name": format!("Page {p}")})).collect::<Vec<_>>(),
-        "devices": [{"id": 1, "name": preset_name, "port": 1, "channel": 1}],
+        "devices": null,
         "overlays": null,
         "groups": null,
         "controls": null,
     });
-    for (key, list) in [("overlays", overlays), ("groups", groups), ("controls", controls)] {
+    for (key, list) in [("devices", devices), ("overlays", overlays), ("groups", groups), ("controls", controls)] {
         preset[key] = Value::Array(list);
     }
     let mut text = serde_json::to_string_pretty(&preset).expect("a preset is JSON");

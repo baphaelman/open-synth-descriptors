@@ -30,8 +30,8 @@ fn midi_csv_file() -> String {
         base("Lofty", &[("section", "Filter"), ("parameter_name", "Cutoff"), ("cc_msb", "74"), ("cc_min_value", "0"), ("cc_max_value", "127"), ("orientation", "0-based")]),
         // Another manufacturer: the export writes the first one.
         base("Other", &[("parameter_name", "Res"), ("cc_msb", "71")]),
-        // No message: no row of the export.
-        base("Lofty", &[("parameter_name", "Nothing")]),
+        // Half an NRPN and no CC: no row of the export.
+        base("Lofty", &[("parameter_name", "Nothing"), ("nrpn_msb", "9")]),
         // A lone CC bound is not read; the export writes the NRPN's range there, equal.
         base("Lofty", &[("parameter_name", "Env"), ("cc_msb", "1"), ("cc_min_value", "0"), ("nrpn_msb", "1"), ("nrpn_lsb", "2"), ("nrpn_min_value", "0"), ("nrpn_max_value", "100")]),
     ])
@@ -51,7 +51,7 @@ fn the_count_of_a_midi_csv_counts_each_filled_cell_once_under_its_column() {
             ("cc_min_value", 1, 1, 0),
             ("cc_max_value", 1, 0, 0),
             ("orientation", 1, 0, 0),
-            ("nrpn_msb", 1, 0, 0),
+            ("nrpn_msb", 1, 1, 0),
             ("nrpn_lsb", 1, 0, 0),
             ("nrpn_min_value", 1, 0, 0),
             ("nrpn_max_value", 1, 0, 0),
@@ -59,19 +59,19 @@ fn the_count_of_a_midi_csv_counts_each_filled_cell_once_under_its_column() {
     );
 }
 
-/// Two rows of one CC, of which one comes back, and a row with no message.
+/// Two rows of one CC, of which one comes back, and a row of half an NRPN.
 fn one_message_twice() -> String {
     let base = |cells: &[(&'static str, &'static str)]| {
         let mut all = vec![("manufacturer", "Lofty"), ("device", "Trundler")];
         all.extend_from_slice(cells);
         row(&all)
     };
-    csv(&[base(&[("parameter_name", "First"), ("cc_msb", "5")]), base(&[("parameter_name", "Second"), ("cc_msb", "5")]), base(&[("parameter_name", "Orphan")])])
+    csv(&[base(&[("parameter_name", "First"), ("cc_msb", "5")]), base(&[("parameter_name", "Second"), ("cc_msb", "5")]), base(&[("parameter_name", "Orphan"), ("nrpn_msb", "9")])])
 }
 
 #[test]
 fn elements_of_one_key_are_paired_in_order_and_one_left_without_a_pair_loses_all_its_values() {
-    assert_figures(Format::MidiCsv, &one_message_twice(), &[("manufacturer", 1, 2, 0), ("device", 1, 2, 0), ("parameter_name", 1, 2, 0), ("cc_msb", 1, 1, 0)]);
+    assert_figures(Format::MidiCsv, &one_message_twice(), &[("manufacturer", 1, 2, 0), ("device", 1, 2, 0), ("parameter_name", 1, 2, 0), ("cc_msb", 1, 1, 0), ("nrpn_msb", 0, 1, 0)]);
 }
 
 #[test]

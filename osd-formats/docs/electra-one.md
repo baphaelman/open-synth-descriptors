@@ -2,15 +2,59 @@
 
 The preset format of the Electra One as its maker documents it: the page "Preset format description" (docs.electra.one/developers/presetformat.html, documentation 5.0.0), cited here by section and not copied (the page declares no licence). The maker publishes no machine-readable schema, so the checks of `osd-formats` are written from that page, each citing it.
 
-The importer reads versions 2 and 3 (page, "How the controller reads a document": the document is rejected unless the version is 2 or 3); the exporter writes 3. A control with a 7-bit CC, a 14-bit CC, an NRPN, an RPN or a relative CC becomes a control of `cc_params.entries`: its name is its `title`, its group's name is its `section`. A SysEx message becomes a command with its bytes; when its template holds a value byte, the command has the argument `value`. The address `osc` is built from section and name. The fate of each attribute of a preset and of each property of an OSD 0.7 device is in the two tables at the end of the page. The device is read back with `osd` before it is returned.
+The importer reads the form of that page, a preset of controls, in its versions 2 and 3 (page, "How the controller reads a document": the document is rejected unless the version is 2 or 3), and the form of tiles (see "The preset of tiles"); the exporter writes a preset of controls of version 3. A control with a 7-bit CC, a 14-bit CC, an NRPN, an RPN or a relative CC becomes a control of `cc_params.entries`: its name is its `title`, its group's name is its `section`. A SysEx message becomes a command with its bytes; when its template holds a value byte, the command has the argument `value`. The address `osc` is built from section and name. The fate of each attribute of a preset and of each property of an OSD 0.7 device is in the two tables at the end of the page. The device is read back with `osd` before it is returned.
 
 ## What the import reads and what it names
 
-- **Losses.** Each key of a preset, at any depth, that the importer does not read is in the losses at its pointer (a key escaped as a segment of a JSON pointer), or at the pointer of a block that holds it, documented by the maker or not: what is only the look of the preset, the setup of the controller (its devices, the `deviceId` of each message), the `id` of a control and of a value, the name of a group no control or command written is in. Nothing is invented for it. `version`, `groupId`, `overlayId` and the `id` of a group, an overlay or a device message are followed and not named.
+- **Losses.** Each key of a preset, at any depth, that the importer does not read is in the losses at its pointer (a key escaped as a segment of a JSON pointer), or at the pointer of a block that holds it, documented by the maker or not: what is only the look of the preset, the setup of the controller, the `id` of a control and of a value, the name of a group no control or command written is in. Nothing is invented for it. `version`, `groupId`, `overlayId`, the `id` of a group, an overlay, a device or a device message, and the `deviceId` that gives a control its channel are followed and not named.
 - **Range.** The range of a way, and of the argument of a command, is the MIDI range of the message (page, section "Message"): each bound is `message.min` or `message.max`, else the value's `min` or `max`; on a control of type `pad`, `offValue` and `onValue` when it gives them, a lone one or `offValue` not below `onValue` giving no range and a loss. A range needs both bounds: a lone bound gives none and is lost at its pointer. A range equal to the whole scale of the way (or of the argument), with no bound on the value, gives none. On a pad, `offValue` and `onValue` are always named in the losses, each at its pointer, whether their range is carried (a part of the scale, or the whole scale with a bound on the value) or not: nothing in the descriptor says the control is a pad, so no pad is written back. A bound that differs from the range carried is lost at its pointer. A bound that is not a whole number is refused at its pointer. Each bound of a value whose message is not carried (a command without an argument, a message of a lost kind, a template that is not carried, a message an earlier control claims) is lost at `/controls/N/values/M/min` and `/max`; a value without a message is lost whole at `/controls/N/values/M`.
 - **Relative.** A message of kind `cc7`, `cc14`, `nrpn` or `rpn` with `relative: true`, and a `relcc` message, is a way with `transmit` and `recognize` `relative`; `relativeMode`, the encoding of the steps, is lost.
-- **Claims.** A message of a kind marked lost is named at `/controls/N/values/M/message`, and its line says it is lost in the round trip. A message is claimed once, as the 0.7 reader judges it (a 14-bit CC claims its two numbers, a relative CC its number, an NRPN and an RPN of one number are two messages; no channel is written): a value whose message a control written before it claims gives no control and is lost at its message, the other controls and the commands staying.
+- **Claims.** A message of a kind marked lost is named at `/controls/N/values/M/message`, and its line says it is lost in the round trip. A message is claimed once on a channel and a device, as the 0.7 reader judges it (a 14-bit CC claims its two numbers, a relative CC its number, an NRPN and an RPN of one number are two messages); ways without a channel are all judged against one another, whatever their device. What a value that shares a claim with a control written before it becomes is under "One value shown twice, and one message told apart".
 - **Named values.** The `values` of a control are the items of its overlay, in their order, that have a text label and a whole value inside the scale of its way (its `range`, else what its message carries, bounds included), two items of one label included; any other item is lost at `/overlays/K/items/I`, the loss naming the control, and a control of which no value remains has no `values`. An overlay no control written reads is lost at `/overlays/K`.
+
+## Channels, ports and devices
+
+In both forms, the device of a value is the `deviceId` of its message, else that of its control or tile. Each control of `cc_params.entries` has `channel`, the channel of that device less 1. A control without a designated device (the loss at its message), with an id no device has (at the `deviceId`), or whose device has a channel that is no whole number from 1 to 16 (at `/devices/N/channel`), has no channel, and the loss says so. A SysEx command has no channel.
+
+When two or more devices of the controls written share a channel, whatever their ports, the descriptor declares `contexts.device`: one value without `channel` for each such device, its `id` the decimal id of the device of the preset, with the notes `_name` and `_port` copying its `name` and `port` when the preset gives them. Each way of those devices carries `in.device`; no other way has `in`, and a preset without a shared channel has no `contexts`. A port no note copies is lost at `/devices/N/port`: a value of a context of 0.7 has no field for a port.
+
+No section and no context comes from a page, a category or the group a tile names.
+
+## One value shown twice, and one message told apart
+
+Two presentations are one value when they have the same device, the same type and numbers of message, the same range, the same named values and the same name, whatever its case. The name of a presentation is that of its tile (or control) when it holds one value; else the `id` of the value, and in a tile, whose values have none, the position of the value in it, whatever the titles of the two tiles. They give one control, titled as the first of them in the order of the preset, without a loss of claim; when the name of the second differs, it is named once, at `/tiles/N/name` or `/controls/N/name`. The direction, relative or absolute, is no part of what makes one value: the control keeps that of the first, and a second one of the other direction is a loss at its `message.relative`, or at its message when it has no such key.
+
+Two SysEx values are one command when they have the same device, template, argument range, `parameterNumber` and name, in the same sense; a different second title is named the same way.
+
+Presentations of one device and one message that are not one value give one control each when their ranges (a way with `range`, its low bound not above its high one) do not touch two by two: each of those ways then has `slice`, equal to its range, and no other way has one. A presentation whose range is missing, or touches that of a control kept before it, is not written; its loss, at its message, cites the pointers and the names of both. The same message on two channels, or on two devices of one channel, gives two controls without a loss.
+
+## The preset of tiles
+
+The maker's page does not document this form. It is described here from what was observed on a preset of this form served by the maker's service and cached by SyntHub's service (`synthub-server/.cache/electra-presets`, one preset of `schemaVersion` 2, read on 2026-11-28): the keys and their types only, no value copied, no preset kept (it declares no licence). The test cases are written by hand.
+
+A document with `tiles` and no `controls` is a preset of tiles. Its `schemaVersion` is absent, 2 or 3, else it is refused at `/schemaVersion`. A document without `tiles`, or with both, is read as a preset of controls.
+
+A tile whose type is `label` or `group` writes no control, and its keys are named. Any other tile is read as a control: each of its `values` gives a way or a command by the rules above for the message, the range and the template, and its `textValues` give the `values` of the control, an element without a text `label` or a whole `value` inside the scale being lost at `…/textValues/I`. A tile without `values` that holds its message itself (`msg`, `parameterId`) writes no control and is named at `/tiles/N`.
+
+| Tile form attribute | Fate | Reason |
+|---|---|---|
+| `schemaVersion` | structure | absent, 2 or 3 |
+| `name` | carried | `device.name`, as in a preset of controls |
+| `id`, `description`, `categories`, `firstPageId` | lost | the identity and the ordering of the preset |
+| `lua` | lost | a script of the controller |
+| `pages`, `groups` | lost | the look of the preset |
+| `devices[].id`, `devices[].channel`, `devices[].name`, `devices[].port`, `devices[].messages` | as in a preset of controls | see "Channels, ports and devices" |
+| `devices[].instrumentId`, `devices[].patch` | lost | the setup of the controller |
+| `tiles[].type` | lost | `label` and `group` are followed (no control), `pad` to read `offValue` and `onValue` |
+| `tiles[].name` | conditional | the `title`; lost when nothing of the tile is carried, or when another tile showed the value first under another name |
+| `tiles[].deviceId` | conditional | followed when it gives a control its channel; else lost |
+| `tiles[].values` | carried | one control or command per value |
+| `tiles[].id`, `categoryId`, `variant`, `group`, `default`, `color`, `slotId`, `reference`, `span`, `visible`, `mode` | lost | the look or the behaviour of the tile; `group` is the name of a grouping, not a context |
+| `tiles[].values[].message` | conditional | as the message of a control |
+| `tiles[].values[].min`, `max` | conditional | as those of a value of a control |
+| `tiles[].values[].textValues[].value`, `label` | conditional | a named value of the control, inside its scale |
+| `tiles[].values[].textValues[].index`, `bitmap` | lost | how the value is shown |
+| `tiles[].values[].defaultValue` | lost | the value loaded with the preset |
 
 ## Kinds of message
 
@@ -92,7 +136,13 @@ The page declares no free text a person reads for a description or an author (it
 | `credit` | Not written: the preset shows no text for it; `/sources` is in the losses, printed by the command. | presetformat, "Preset", the fields of the document |
 | `ways` | The first way of the descriptor with a complete binding is written, with its own range, relative when its `transmit` is `relative` (`relcc` for a CC of one number, else `relative: true`); the export never reorders the ways (the order is the writer's). Each way not written, of any kind (a pressure, a bend, a note and a `sysex` way too), is in the losses at `/cc_params/entries/N/ways/M`, naming the way written and the way lost. | presetformat, Message, `type` and `parameterNumber` |
 
-The export writes one device (id 1). Control ids and group ids share one id space (page, "How the controller reads a document"): controls take 1 to N, groups the numbers after. A group is written per section and page, its bounds those of its controls.
+The export writes one device per channel and per value of `contexts.device` of the ways written (see "The devices the export writes"). Control ids and group ids share one id space (page, "How the controller reads a document"): controls take 1 to N, groups the numbers after. A group is written per section and page, its bounds those of its controls.
+
+A control with possible meanings (0.7) is written from its own fields, its name drawn from the last segment of its `osc` address, its values those of the control: never from the title of a meaning, nor from their union, with none of their roles, values, ranges, polarities or ways. The losses name its `possible_meanings`, at `/cc_params/entries/N/possible_meanings`.
+
+## The devices the export writes
+
+A way is written on the channel of its entry, else of its table, else of the value of a context its `in` names alone, else 1 (the preset counts from 1). The preset has one device per channel and per value of `contexts.device` that the `in` of a way names alone, and the `deviceId` of each message designates its own. A value whose id is a number from 1 to 32 is the id of its device; an id that is not one, or that another channel took, gets a free id. An `in` of several ids, or of another dimension, makes no device. The notes `_name` (cut to 20 characters) and `_port` (1 or 2) of the value give the `name` and the `port` of the device, else the name of the preset and port 1. A SysEx command goes to the first device. A control that would need a 33rd device is not written and is named at its pointer. All that the import does not give back (`in`, a `slice`, `contexts`, the channel of a value, an id changed, a channel added) is a loss at its pointer.
 
 ## What the export writes of a message and of a command
 
@@ -116,10 +166,10 @@ Copied by hand from docs.electra.one/developers/presetformat.html, documentation
 | `overlays` | carried | read for the labels of the controls that refer to them; an overlay no control written reads is lost | Top level |
 | `groups` | carried | read for the section of the controls and commands | Top level |
 | `controls` | carried | the controls and commands of the device | Top level |
-| `devices[].id` | lost | a number of the preset; it is followed to find a template named by id | Device |
-| `devices[].name` | lost | the setting of the controller, no field of the device: not the name of the device the preset speaks to, which the preset may rename | Device |
-| `devices[].port` | lost | the setting of the controller, no field of the device | Device |
-| `devices[].channel` | lost | the channel the controller is set to: the setting of the controller, no field of the device | Device |
+| `devices[].id` | structure | followed from the `deviceId` of a control or of a message, and to a template named by id; in the descriptor, the id of a value of `contexts.device` | Device |
+| `devices[].name` | conditional | the note `_name` of the value of `contexts.device` of the device; lost when the device has none (its channel is shared by no other device of the controls written) | Device |
+| `devices[].port` | conditional | the note `_port` of the value of `contexts.device` of the device, which no program reads; lost when the device has none | Device |
+| `devices[].channel` | conditional | 1 to 16: the `channel` of each control of the device, less 1; lost when no control written designates the device, or when it is outside 1 to 16 | Device |
 | `devices[].interfaces` | lost | the setting of the controller, no field of the device | Device |
 | `devices[].runningStatus` | lost | the setting of the controller, no field of the device | Device |
 | `devices[].rate` | lost | the rate the controller is set to send at, not a limit of the device | Device |
@@ -169,7 +219,7 @@ Copied by hand from docs.electra.one/developers/presetformat.html, documentation
 | `controls[].values[].function` | lost | a script of the controller | Value |
 | `controls[].values[].overlayId` | structure | followed to the overlay, whose items are the `values` | Value |
 | `controls[].values[].message` | conditional | a way or a command; a message of a lost kind, a claimed one or a template OSD does not write is lost | Message |
-| `controls[].values[].message.deviceId` | lost | the setting of the controller, no field of the device; it chooses the device that holds a template named by id | Message |
+| `controls[].values[].message.deviceId` | conditional | followed to the device that gives the channel of a control (else the `deviceId` of the control); lost on a SysEx command, which has no channel (it still chooses the device that holds a template named by id), on a control not written, and when no device has this id | Message |
 | `controls[].values[].message.type` | conditional | the kind of the way, or a command (`sysex`); lost with its message (see "Kinds of message") | Message |
 | `controls[].values[].message.id` | lost | a name inside the preset | Message |
 | `controls[].values[].message.parameterNumber` | conditional | the numbers of the way, or `parameter_numbers` of the source for a command; lost with its message | Message |
@@ -211,7 +261,7 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/capabilities` | lost | The preset holds no script and declares no capability |
 | `/role_vocabulary` | lost | no role is written |
 | `/midi_of` | lost | the preset carries controls and SysEx messages only |
-| `/contexts` | lost | the preset carries controls and SysEx messages only |
+| `/contexts` | conditional | `contexts.device`, when two devices share a channel, is written as devices of the preset, and comes back as the import declares it; every other context is lost |
 | `/loads_sounds_of` | lost | the preset carries controls and SysEx messages only |
 | `/sound_transfers` | lost | the preset carries controls and SysEx messages only |
 | `/resources` | lost | the preset carries controls and SysEx messages only |
@@ -241,8 +291,8 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/device/fidelity` | lost | the preset has no field for it |
 | `/device/transport` | lost | the preset has no field for it |
 | `/device/_*` | lost | the preset has no field for a note |
-| `/cc_params` | conditional | carried when its entries are, without a channel or a note |
-| `/cc_params/channel` | lost | the channel of a preset belongs to its devices, the setting of the controller |
+| `/cc_params` | conditional | carried when its entries are, without its channel or a note |
+| `/cc_params/channel` | lost | written on the devices of the preset: the import gives it to each control, never to the table |
 | `/cc_params/entries` | conditional | a control with a way a message of the preset says, among the first 432, in the order of the groups |
 | `/cc_params/_*` | lost | the preset has no field for a note |
 | `/cc_params/entries/N/osc` | conditional | no field: carried when it is the address the import builds from the section and the name |
@@ -260,7 +310,8 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/cc_params/entries/N/step_count` | lost | the preset has no field for it |
 | `/cc_params/entries/N/values` | conditional | the labels of an overlay, cut to 20 characters and kept apart |
 | `/cc_params/entries/N/polarity` | lost | the preset has no field for a polarity |
-| `/cc_params/entries/N/channel` | lost | the channel of a preset belongs to its devices, the setting of the controller |
+| `/cc_params/entries/N/possible_meanings` | lost | the preset has one name per control and no place for possible meanings: the control is written from its own fields, named from its address |
+| `/cc_params/entries/N/channel` | conditional | the channel of the device of the control: it comes back when the way is written on it |
 | `/cc_params/entries/N/section` | conditional | the name of the group, cut to 40 characters |
 | `/cc_params/entries/N/expects` | lost | no field: it chooses a pad or a list, which the import does not read back |
 | `/cc_params/entries/N/transform` | lost | the preset holds no script of a descriptor |
@@ -275,8 +326,8 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/cc_params/entries/N/ways/M/transmit` | conditional | `relcc` or `relative: true`: a way relative in both directions comes back, another direction does not |
 | `/cc_params/entries/N/ways/M/recognize` | conditional | `relcc` or `relative: true`: a way relative in both directions comes back, another direction does not |
 | `/cc_params/entries/N/ways/M/nrpn_lsb_range` | lost | the preset has no field for it |
-| `/cc_params/entries/N/ways/M/in` | lost | the preset has no field for a context |
-| `/cc_params/entries/N/ways/M/slice` | lost | the preset has no field for it |
+| `/cc_params/entries/N/ways/M/in` | conditional | one id of the dimension `device`: the device written, which comes back when two devices written share its channel and the id is its own, 1 to 32; anything else is lost |
+| `/cc_params/entries/N/ways/M/slice` | conditional | no field: the import gives it, equal to the range, to ways of one message and one device that their ranges tell apart |
 | `/cc_params/entries/N/ways/M/_*` | lost | the preset has no field for a note |
 | `/commands/N/osc` | conditional | no field: carried when it is the address the import builds from the section and the name |
 | `/commands/N/id` | lost | the id of a control of the preset is its place, not the number of the command |

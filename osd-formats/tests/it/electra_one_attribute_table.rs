@@ -140,7 +140,19 @@ fn of(attribute: &str) -> Shown {
         "overlays" => witnessed(CARRIED, vec![at("/overlays")], "/overlays/0/items/0/label", json!("Other")),
         "groups" => witnessed(CARRIED, vec![at("/groups")], "/groups/0/name", json!("Other")),
         "controls" => witnessed(CARRIED, vec![at("/controls")], "/controls/0/name", json!("Other")),
-        "devices[].id" => shown(MAY_LOSE, vec![at("/devices/0/id")]),
+        "devices[].id" => witnessed(&["structure", "carried"], vec![at("/devices/0/id")], "/devices/0/id", json!(9)),
+        // Copied as a note of the context value when two devices written share a channel, else lost.
+        "devices[].name" | "devices[].port" => shown(CONDITIONAL, vec![
+            at(format!("/devices/0/{last}")),
+            variant(format!("/devices/0/{last}"), &[
+                ("/devices/1", json!({"id": 2, "name": "Other", "port": 2, "channel": 1})),
+                ("/controls/1/values/0/message/deviceId", json!(2)),
+            ]),
+        ]),
+        "devices[].channel" => witnessed(CARRIED, vec![
+            at("/devices/0/channel"),
+            variant("/devices/0/channel", &[("/devices/0/channel", json!(17))]),
+        ], "/devices/0/channel", json!(2)),
         "devices[].messages" => witnessed(CARRIED, vec![at("/devices/0/messages")], "/devices/0/messages/0/data", json!([67, 9])),
         "devices[].messages[].id" => shown(STRUCTURE, vec![at("/devices/0/messages/0/id")]),
         "devices[].messages[].direction" => witnessed(&["carried", "lost", "conditional"],
@@ -172,7 +184,10 @@ fn of(attribute: &str) -> Shown {
         "controls[].values[].overlayId" => shown(STRUCTURE, vec![at(format!("{FIRST}/overlayId"))]),
         "controls[].values[].message" => witnessed(CARRIED, vec![at(MESSAGE), variant(MESSAGE, &[(MESSAGE, note.clone())])],
             format!("{MESSAGE}/parameterNumber"), json!(7)),
-        "controls[].values[].message.deviceId" => shown(MAY_LOSE, vec![at(format!("{MESSAGE}/deviceId")), at(format!("{INLINE}/deviceId"))]),
+        "controls[].values[].message.deviceId" => witnessed(&["structure", "carried", "conditional"], vec![
+            at(format!("{MESSAGE}/deviceId")),
+            variant(format!("{MESSAGE}/deviceId"), &[(&format!("{MESSAGE}/deviceId"), json!(9))]),
+        ], format!("{MESSAGE}/deviceId"), json!(9)),
         "controls[].values[].message.type" => witnessed(CARRIED,
             vec![at(format!("{MESSAGE}/type")), variant(format!("{MESSAGE}/type"), &[(MESSAGE, note.clone())])],
             format!("{MESSAGE}/type"), json!("nrpn")),

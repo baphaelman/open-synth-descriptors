@@ -38,13 +38,13 @@ fn rows_with_a_cc_alone_or_an_nrpn_alone_come_back_the_same_in_order() {
 }
 
 #[test]
-fn a_row_with_both_gives_one_row_back_and_a_row_with_neither_is_dropped_into_the_losses() {
+fn a_row_with_both_gives_one_row_back_and_a_named_row_with_neither_comes_back_too() {
     let both = base(&[("section", "Filter"), ("parameter_name", "Cutoff"), ("cc_msb", "74"), ("cc_min_value", "0"), ("cc_max_value", "127"), ("nrpn_msb", "1"), ("nrpn_lsb", "2"), ("nrpn_min_value", "0"), ("nrpn_max_value", "16383"), ("notes", "n")]);
     let neither = base(&[("parameter_name", "Sysex only")]);
     let alone = base(&[("parameter_name", "Alone"), ("cc_msb", "5")]);
-    let text = csv(&[alone.clone(), neither, both.clone()]);
+    let text = csv(&[alone.clone(), neither.clone(), both.clone()]);
     let imported = import(&text, Format::MidiCsv, &source()).unwrap();
-    assert!(imported.lost.iter().any(|l| l.place == "line 3"));
+    assert!(imported.lost.is_empty(), "{:?}", imported.lost);
     let out = parse(&export(&resolved(imported.value), Format::MidiCsv).unwrap().value);
     let one_row = row(&[
         ("manufacturer", "Lofty"),
@@ -60,7 +60,7 @@ fn a_row_with_both_gives_one_row_back_and_a_row_with_neither_is_dropped_into_the
         ("nrpn_max_value", "16383"),
         ("notes", "n"),
     ]);
-    assert_eq!(out[1..].to_vec(), vec![alone, one_row]);
+    assert_eq!(out[1..].to_vec(), vec![alone, neither, one_row]);
 }
 
 #[test]

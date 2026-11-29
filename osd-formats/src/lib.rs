@@ -116,10 +116,24 @@ pub struct Loss {
     pub reason: String,
 }
 
-/// Names in `losses`, each at its field, what no way of the control `/cc_params/entries/{n}` says
+/// Names in `losses` the possible meanings of the control `/cc_params/entries/{n}`: no format
+/// written has a place for them. The control is written from its own fields, named from its address,
+/// never from the title of a meaning.
+pub(crate) fn lose_possible_meanings(e: &osd::CcEntry, n: usize, losses: &mut Vec<Loss>) {
+    if e.possible_meanings.is_some() {
+        losses.push(Loss {
+            place: format!("/cc_params/entries/{n}/possible_meanings"),
+            reason: "the format has no place for the possible meanings of a control: neither their titles, roles and values nor their ranges, polarities and ways are written".to_string(),
+        });
+    }
+}
+
+/// Names in `losses`, each at its field, what no export of the control `/cc_params/entries/{n}`
+/// carries: its possible meanings ([`lose_possible_meanings`]) and what no way of it says
 /// ([`osd::CcEntry::fields_no_way_says`]): of a device before 0.7, a message not fully known and the
 /// block beside it. A format is written from the ways and no number is added to complete one.
-pub(crate) fn lose_what_no_way_says(e: &osd::CcEntry, n: usize, losses: &mut Vec<Loss>) {
+pub(crate) fn lose_what_no_export_carries(e: &osd::CcEntry, n: usize, losses: &mut Vec<Loss>) {
+    lose_possible_meanings(e, n, losses);
     losses.extend(e.fields_no_way_says().into_iter().map(|field| Loss {
         place: format!("/cc_params/entries/{n}/{field}"),
         reason: "no way of the control says this field (a message not fully known, or the block beside one): it is not written, and no number is added to complete it".to_string(),

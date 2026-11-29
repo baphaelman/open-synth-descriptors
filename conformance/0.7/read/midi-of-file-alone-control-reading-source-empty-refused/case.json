@@ -1,0 +1,8 @@
+{
+  "_about": "An empty `source` of a reading of a control is refused as BadValue at `source` in a `midi_of` file read alone.",
+  "read": "device",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/0/readings/0/source"
+  }
+}

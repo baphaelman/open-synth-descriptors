@@ -8,8 +8,8 @@ use crate::json::{
 };
 use crate::json::{matching, Text};
 
-/// A title: a string that is not empty (0.7).
-const TITLE: Text = matching(|s| !s.is_empty(), "that is not empty");
+/// A string that is not empty.
+const NOT_EMPTY: Text = matching(|s| !s.is_empty(), "that is not empty");
 use crate::address::{
     check_address, convert_address, name_ok, named, split_template, Address, AddressCodec, AddressPlace,
 };
@@ -17,12 +17,13 @@ use crate::frame::{
     check_expr, check_frame, convert_expr, convert_token, Expr, FrameToken, Place, EXPR, FRAME_TOKEN, MATCH_TOKEN,
     REPLY_TOKEN,
 };
+use crate::meanings::{MeaningsCodec, PossibleMeaning};
 use crate::providers::is_provider;
 use crate::role::{check_roles, Role};
 use crate::resource::Resource;
 use crate::sound_transfer::SoundTransfer;
 use crate::vocabulary;
-use crate::{Capability, Fault, FaultKind, SchemaUrlFrom05, Version};
+use crate::{Capability, Claims, Fault, FaultKind, SchemaUrlFrom05, Version};
 use serde_json::{Number, Value};
 use std::collections::BTreeMap;
 
@@ -564,14 +565,62 @@ fn check_controls_0_7(d: &Device) -> Result<(), Fault> {
                 return Err(Fault { kind: FaultKind::BadValue, file: None, pointer: format!("{at}/readings/{i}/range"), rule });
             }
         }
-        for (i, item) in values.iter().flat_map(|v| v.iter()).enumerate() {
-            if item.value < lo || item.value > hi {
-                let rule = format!("the value {} is outside the scale {lo}..{hi}", item.value);
-                return Err(Fault { kind: FaultKind::BadValue, file: None, pointer: format!("{at}/values/{i}/value"), rule });
+        check_values(values, [lo, hi], &format!("{at}/values"))?;
+    }
+    for (n, e) in d.cc_params.iter().flat_map(|t| &t.entries).enumerate() {
+        check_meanings(d, e, &format!("/cc_params/entries/{n}"))?;
+    }
+    check_claims(d)
+}
+
+/// Each named value lies in the reference scale, bounds included.
+fn check_values(values: Option<&NamedValues>, [lo, hi]: [i64; 2], at: &str) -> Result<(), Fault> {
+    for (i, item) in values.iter().flat_map(|v| v.iter()).enumerate() {
+        if item.value < lo || item.value > hi {
+            let rule = format!("the value {} is outside the scale {lo}..{hi}", item.value);
+            return Err(Fault { kind: FaultKind::BadValue, file: None, pointer: format!("{at}/{i}/value"), rule });
+        }
+    }
+    Ok(())
+}
+
+/// A control with possible meanings (proposal 0025): the contexts of the ways of its meanings, their
+/// named values and ranges in the reference scale, and what the entry then leaves to them.
+fn check_meanings(d: &Device, e: &CcEntry, at: &str) -> Result<(), Fault> {
+    let Some(meanings) = &e.possible_meanings else { return Ok(()) };
+    let of = |i: usize| format!("{at}/possible_meanings/{i}");
+    for (i, meaning) in meanings.iter().enumerate() {
+        for (m, w) in meaning.ways.iter().flatten().enumerate() {
+            check_contexts_of_way(d, w, &format!("{}/ways/{m}", of(i)), false)?;
+        }
+    }
+    // Each row of the faults is judged on every meaning before the next one.
+    if let Some([lo, hi]) = e.known_scale() {
+        for (i, meaning) in meanings.iter().enumerate() {
+            check_values(meaning.values.as_ref(), [lo, hi], &format!("{}/values", of(i)))?;
+        }
+        // A range may be written high to low, as that of a way: its two bounds lie in the scale.
+        for (i, meaning) in meanings.iter().enumerate() {
+            if let Some([a, b]) = meaning.range.filter(|r| r.iter().any(|v| *v < lo || *v > hi)) {
+                let rule = format!("the range {a}..{b} is not inside the scale {lo}..{hi}");
+                return Err(Fault { kind: FaultKind::BadValue, file: None, pointer: format!("{}/range", of(i)), rule });
             }
         }
     }
-    check_claims(d)
+    let left = |key: String, rule: &str| Err(Fault { kind: FaultKind::UnknownField, file: None, pointer: format!("{at}/{key}"), rule: rule.into() });
+    if e.title.is_some() {
+        return left("title".into(), "title is not written beside possible_meanings: each meaning has its own");
+    }
+    if e.role.is_some() {
+        return left("role".into(), "role is not written beside possible_meanings: each meaning has its own");
+    }
+    if let Some(k) = e.readings.iter().flatten().position(|r| r.title.is_some()) {
+        return left(format!("readings/{k}/title"), "a reading of a control with possible meanings has no title");
+    }
+    if e.values.is_some() && meanings.iter().any(|m| m.values.is_some()) {
+        return left("values".into(), "values are written in the meanings or on the entry, not both");
+    }
+    Ok(())
 }
 
 /// `in` and `slice` are for a way of `cc_params` (0003 does not cover `params`); each dimension and
@@ -626,16 +675,17 @@ impl Coordinates {
     }
 }
 
-/// A way that took a claim: the place of its control and of itself, and its coordinates.
-type Taken = (usize, usize, Coordinates);
+/// A way that took a claim: the place of its control, the list of ways of that control it stands in
+/// (0 the control's own, then one per meaning), its pointer and its coordinates.
+type Taken = (usize, usize, String, Coordinates);
 
 /// What a way claims on one side: its kind, its channel and one number it occupies.
-type Claim = (u8, Option<u8>, u16);
+pub(crate) type Claim = (u8, Option<u8>, u16);
 
 /// The claims of a way (`spec/0.7.md`): a `cc` claims each of its numbers, an NRPN or an RPN its
 /// two as one, a note or a polyphonic pressure its note, a channel pressure and a pitch bend their
 /// channel; a way that works neither side claims nothing.
-fn claims(w: &Way, channel: Option<u8>) -> ([bool; 2], Vec<Claim>) {
+pub(crate) fn claims(w: &Way, channel: Option<u8>) -> ([bool; 2], Vec<Claim>) {
     let sides = [w.transmit != Some(Direction::None), w.recognize != Some(Direction::None)];
     let index = w.ctrl_index.as_deref().unwrap_or_default();
     let (kind, numbers): (u8, Vec<u16>) = match w.ctrl_type.as_str() {
@@ -653,24 +703,34 @@ fn claims(w: &Way, channel: Option<u8>) -> ([bool; 2], Vec<Claim>) {
 
 /// A message is claimed once on each side by claims that can hold together, across the ways of a
 /// control as across the controls: the fault is at the later way and its rule names the earlier. The
-/// reader keeps, by side and by claimed number, the places and coordinates of the ways that took it.
+/// ways of a meaning are claimed as those of the control, but a message that two lists of one control
+/// reach (its own ways and those of its meanings) counts once (proposal 0025). The reader keeps, by
+/// side and by claimed number, the ways that took it.
 fn check_claims(d: &Device) -> Result<(), Fault> {
     let Some(c) = &d.cc_params else { return Ok(()) };
     let mut claimed: [std::collections::HashMap<Claim, Vec<Taken>>; 2] = Default::default();
     for (n, e) in c.entries.iter().enumerate() {
         let channel = e.channel.or(c.channel);
-        for (m, w) in e.ways.iter().enumerate() {
-            let (sides, numbers) = claims(w, channel);
-            let coordinates = Coordinates::of(d, w);
-            for (side, taken) in claimed.iter_mut().enumerate().filter(|(s, _)| sides[*s]) {
-                for claim in &numbers {
-                    let earlier = taken.get(claim).and_then(|l| l.iter().find(|(_, _, c)| c.hold_together(&coordinates)));
-                    if let Some((en, wm, _)) = earlier {
-                        let side = if side == 0 { "sends" } else { "receives" };
-                        let rule = format!("the message is already claimed, as the one the control {side}, at /cc_params/entries/{en}/ways/{wm}: one control is reached by it");
-                        return Err(Fault { kind: FaultKind::BadValue, file: None, pointer: format!("/cc_params/entries/{n}/ways/{m}"), rule });
+        let meanings = e.possible_meanings.iter().flatten().enumerate();
+        let own = std::iter::once((0, format!("/cc_params/entries/{n}/ways"), e.ways.as_slice()));
+        let theirs = meanings.map(|(i, m)| (i + 1, format!("/cc_params/entries/{n}/possible_meanings/{i}/ways"), m.ways.as_deref().unwrap_or_default()));
+        for (list, at, ways) in own.chain(theirs) {
+            for (m, w) in ways.iter().enumerate() {
+                let (sides, numbers) = claims(w, channel);
+                let coordinates = Coordinates::of(d, w);
+                let pointer = format!("{at}/{m}");
+                for (side, taken) in claimed.iter_mut().enumerate().filter(|(s, _)| sides[*s]) {
+                    for claim in &numbers {
+                        let earlier = taken.get(claim).and_then(|l| {
+                            l.iter().find(|(en, el, _, c)| (*en != n || *el == list) && c.hold_together(&coordinates))
+                        });
+                        if let Some((_, _, first, _)) = earlier {
+                            let side = if side == 0 { "sends" } else { "receives" };
+                            let rule = format!("the message is already claimed, as the one the control {side}, at {first}: one control is reached by it");
+                            return Err(Fault { kind: FaultKind::BadValue, file: None, pointer, rule });
+                        }
+                        taken.entry(*claim).or_default().push((n, list, pointer.clone(), Coordinates::of(d, w)));
                     }
-                    taken.entry(*claim).or_default().push((n, m, Coordinates::of(d, w)));
                 }
             }
         }
@@ -1215,7 +1275,7 @@ object! {
     PortRule {
         "operator" operator: PortOperator = closed(),
         /// The text compared, not empty.
-        "value" value: String = TITLE,
+        "value" value: String = NOT_EMPTY,
         /// The ports it names; both directions when absent.
         "direction" direction: Option<PortDirection> = Opt(closed()),
         /// The platform it holds on; every one when absent.
@@ -1236,7 +1296,7 @@ object! {
     EndpointRule {
         "operator" operator: PortOperator = closed(),
         /// The text compared, not empty.
-        "value" value: String = TITLE,
+        "value" value: String = NOT_EMPTY,
     }
 }
 
@@ -1344,7 +1404,7 @@ object! {
         /// The control's address, after the device's prefix (`/filter/cutoff`).
         "osc" osc: String = ADDRESS,
         /// The name a person reads (0.7); never empty.
-        "title" title: Option<String> = Opt(TITLE),
+        "title" title: Option<String> = Opt(NOT_EMPTY),
         /// A description for a person, in CommonMark (0.7).
         "description" description: Option<String> = Opt(STRING),
         /// What the values of the control mean, in CommonMark (0.7).
@@ -1388,6 +1448,9 @@ object! {
         /// The messages that reach the control, in the order of preference (0.7); empty when the
         /// message is not known yet: the control is partial, to be completed.
         "ways" ways: Vec<Way> = list(WayOf { sysex: false }),
+        /// What the message may mean when no source says what separates the meanings (0.7,
+        /// proposal 0025): two or more, each to be confirmed, in the order written.
+        "possible_meanings" possible_meanings: Option<Vec<PossibleMeaning>> = Opt(MeaningsCodec),
     }
     kept {
         /// The flat message fields a text before 0.7 gave on the control, held where its ways alone
@@ -1540,8 +1603,8 @@ pub(crate) const SYSEX_NUMBERS: [&str; 5] = ["pr", "p", "c", "r", "id"];
 /// A way of an entry of `params` (`sysex`) or of `cc_params`. Its unknown keys are refused first,
 /// then a kind its table does not take, then a field its kind does not hold, and last its values
 /// (`spec/0.7.md` 5.3.3, the order of the faults of a way).
-struct WayOf {
-    sysex: bool,
+pub(crate) struct WayOf {
+    pub(crate) sysex: bool,
 }
 
 impl Codec for WayOf {
@@ -1742,7 +1805,7 @@ object! {
     ParamEntry {
         "osc" osc: String = ADDRESS,
         /// The name a person reads (0.7); never empty.
-        "title" title: Option<String> = Opt(TITLE),
+        "title" title: Option<String> = Opt(NOT_EMPTY),
         /// A description for a person, in CommonMark (0.7).
         "description" description: Option<String> = Opt(STRING),
         /// The range the `default`, the `values`, the `step_count` and the readings are written in
@@ -1915,7 +1978,7 @@ object! {
         /// The number a controller's preset gives the command (0.7); not unique.
         "id" id: Option<i64> = Opt(INTEGER),
         /// The name a person reads (0.7); never empty.
-        "title" title: Option<String> = Opt(TITLE),
+        "title" title: Option<String> = Opt(NOT_EMPTY),
         /// A description for a person, in CommonMark (0.7).
         "description" description: Option<String> = Opt(STRING),
         "section" section: Option<String> = Opt(STRING),
@@ -1945,10 +2008,10 @@ object! {
     Reading {
         "state" state: ReadingState = closed(),
         "firmware" firmware: String = STRING,
-        /// The `id` of a source of the descriptor that holds this account.
-        "source" source: Option<String> = Opt(STRING),
+        /// The `id` of a source of the descriptor that holds this account; never empty.
+        "source" source: Option<String> = Opt(NOT_EMPTY),
         /// The name a person reads; never empty.
-        "title" title: Option<String> = Opt(TITLE),
+        "title" title: Option<String> = Opt(NOT_EMPTY),
         "args" args: Option<Vec<Arg>> = Opt(list(obj())),
     }
 }
@@ -1959,10 +2022,10 @@ object! {
     ControlReading {
         "state" state: ReadingState = closed(),
         "firmware" firmware: String = STRING,
-        /// The `id` of a source of the descriptor that holds this account.
-        "source" source: Option<String> = Opt(STRING),
+        /// The `id` of a source of the descriptor that holds this account; never empty.
+        "source" source: Option<String> = Opt(NOT_EMPTY),
         /// The name a person reads; never empty.
-        "title" title: Option<String> = Opt(TITLE),
+        "title" title: Option<String> = Opt(NOT_EMPTY),
         /// The range of the control in this reading, `[lowest, highest]`, inside the reference scale.
         "range" range: Option<[i64; 2]> = Opt(Pair),
     }
@@ -2020,7 +2083,7 @@ object! {
     Trigger {
         "osc" osc: String = ADDRESS,
         /// The name a person reads (0.7); never empty.
-        "title" title: Option<String> = Opt(TITLE),
+        "title" title: Option<String> = Opt(NOT_EMPTY),
         /// A description for a person, in CommonMark (0.7).
         "description" description: Option<String> = Opt(STRING),
         "sound" sound: String = STRING,
@@ -2342,6 +2405,11 @@ fn refuse_legacy_sources(o: &serde_json::Map<String, Value>, at: &At) -> Result<
 /// The device of `v`. The credit is `sources` from 0.7, where `_sources` is refused (its value is
 /// not read); before 0.7 it is `_sources`, and `sources` is no field.
 pub(crate) fn read_device(v: &Value, at: &At) -> Result<Device, Fault> {
+    read_device_claims(v, at, Claims::Judged)
+}
+
+/// [`read_device`], the claims of a text before 0.7 judged or left to the conversion.
+pub(crate) fn read_device_claims(v: &Value, at: &At, claims: Claims) -> Result<Device, Fault> {
     let Some(o) = v.as_object() else { return Device::read(v, at) };
     let schema = crate::json::field(o, "$schema", at, Opt(SchemaUrlFrom05("device"))).ok().flatten();
     if schema >= Some(Version::V0_7) {
@@ -2357,7 +2425,7 @@ pub(crate) fn read_device(v: &Value, at: &At) -> Result<Device, Fault> {
     }
     // The reader models the form of 0.7: the controls of an older text are read in their own form,
     // with its checks, and lifted to ways.
-    let (mut lifted, kept) = crate::flat::lift(o, schema, at)?;
+    let (mut lifted, kept) = crate::flat::lift(o, schema, at, claims)?;
     move_manufacturer_id(&mut lifted);
     let rules = take_port_names(&mut lifted, at)?;
     let renamed = Value::Object(rename_key(&lifted, LEGACY_SOURCES, "sources"));

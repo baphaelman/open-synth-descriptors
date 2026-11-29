@@ -8,6 +8,8 @@ An XML document: one comment per source with its credit and licence, then `<midi
 
 Two commands with the same CC write one attribute: the first in the order of the descriptor (the `cc_params` blocks, then their entries) keeps the number, each next one is named lost. A command with no CC (NRPN, RPN), a CC above 119, and each SysEx param are not written and are named lost at their JSON pointer. A written command's range, values, channel and each other field is named lost at its pointer. A device with no `sources` is not exported (`NoSources`). The definition has no field for a credit: the losses name `/sources`, and the comment carries it, with each `--` broken by a space.
 
+A control with possible meanings (0.7) is written from its own fields, its name its `osc` address, its section never used as a name: never from the title of a meaning, nor from their union, with none of their roles, values, ranges, polarities or ways. The losses name its `possible_meanings`, at `/cc_params/entries/N/possible_meanings`.
+
 ## What the import reads
 
 Nothing: the import is refused (`InvalidFile`), the Deluge does not import.

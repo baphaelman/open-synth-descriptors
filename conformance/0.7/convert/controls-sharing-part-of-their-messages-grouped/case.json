@@ -1,0 +1,55 @@
+{
+  "_about": "A control on a CC and an NRPN with one on the NRPN alone: the control has the NRPN, and the first meaning writes all its own ways.",
+  "convert": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "cc_params": {
+      "channel": 0,
+      "entries": [
+        {
+          "osc": "/nrpn/1/60",
+          "ways": [
+            {
+              "ctrlType": "nrpn",
+              "ctrlIndex": [
+                1,
+                60
+              ],
+              "value_bits": 14
+            }
+          ],
+          "possible_meanings": [
+            {
+              "title": "A",
+              "_osc": "/a",
+              "ways": [
+                {
+                  "ctrlType": "cc",
+                  "ctrlIndex": [
+                    53
+                  ]
+                },
+                {
+                  "ctrlType": "nrpn",
+                  "ctrlIndex": [
+                    1,
+                    60
+                  ],
+                  "value_bits": 14
+                }
+              ]
+            },
+            {
+              "title": "B",
+              "_osc": "/b"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

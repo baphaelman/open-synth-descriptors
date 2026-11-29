@@ -84,6 +84,17 @@ pub(crate) fn device_roles(d: &Device) -> Vec<(String, &Role)> {
     cc.chain(params).collect()
 }
 
+/// The roles of the possible meanings of a device with their JSON pointers (0.7, proposal 0025),
+/// one list per control that has some: judged against the state as those of controls, and no role
+/// of a control.
+fn meaning_roles(d: &Device) -> impl Iterator<Item = Vec<(String, &Role)>> {
+    d.cc_params.iter().flat_map(|t| &t.entries).enumerate().filter_map(|(n, e)| {
+        let meanings = e.possible_meanings.iter().flatten().enumerate();
+        let roles: Vec<_> = meanings.filter_map(|(i, m)| Some((format!("/cc_params/entries/{n}/possible_meanings/{i}/role"), m.role.as_ref()?))).collect();
+        (!roles.is_empty()).then_some(roles)
+    })
+}
+
 /// The pointer of each control that has a role, with the `paramPath` of that role, in the order of
 /// the controls (`cc_params`, then `params`).
 pub(crate) fn control_param_paths(d: &Device) -> Vec<(String, String)> {
@@ -130,44 +141,59 @@ fn term_of<'v>(state: &'v Vocabulary, name: &str, kind: TermKind, pointer: &str)
     }
 }
 
-/// A role against the state: each term known, each part where it may stand, the setting on
-/// the last part. An extension stands in for a term, so what it touches is not checked.
-fn check_role(state: &Vocabulary, role: &Role, pointer: &str) -> Result<(), Fault> {
+/// The rows of the faults of a role against the state, in the order proposal 0025 judges them.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum RoleRow {
+    UnknownPart,
+    MisplacedPart,
+    UnknownSetting,
+    SettingDoesNotApply,
+}
+
+/// The faults of a role against the state, in the order of its path: each term known, each part
+/// where it may stand, the setting on the last part. An extension stands in for a term, so what it
+/// touches is not checked, and neither is what a term the state does not hold touches.
+fn role_faults(state: &Vocabulary, role: &Role, pointer: &str) -> Vec<(RoleRow, Fault)> {
+    let mut faults = Vec::new();
     let mut before: Option<Option<&Term>> = None;
     for (n, p) in role.parts.iter().enumerate() {
         let here = format!("{pointer}/parts/{n}");
-        let term = term_of(state, &p.part, TermKind::Part, &format!("{here}/part"))?;
+        let term = term_of(state, &p.part, TermKind::Part, &format!("{here}/part")).unwrap_or_else(|f| {
+            faults.push((RoleRow::UnknownPart, f));
+            None
+        });
         if let Some(t) = term {
-            match before {
-                None if !t.opens_a_path() => {
-                    return Err(fault(FaultKind::BadValue, &here, format!("{} does not open a path: it stands under {}", t.name, t.stands_under.iter().flatten().cloned().collect::<Vec<_>>().join(", "))));
-                }
-                Some(Some(up)) if !t.stands_under.iter().flatten().any(|u| *u == up.name) => {
-                    return Err(fault(FaultKind::BadValue, &here, format!("{} does not stand under {}", t.name, up.name)));
-                }
-                _ => {}
-            }
+            let rule = match before {
+                None if !t.opens_a_path() => Some(format!("{} does not open a path: it stands under {}", t.name, t.stands_under.iter().flatten().cloned().collect::<Vec<_>>().join(", "))),
+                Some(Some(up)) if !t.stands_under.iter().flatten().any(|u| *u == up.name) => Some(format!("{} does not stand under {}", t.name, up.name)),
+                _ => None,
+            };
+            faults.extend(rule.map(|r| (RoleRow::MisplacedPart, fault(FaultKind::BadValue, &here, r))));
         }
         before = Some(term);
     }
-    let setting = term_of(state, &role.setting, TermKind::Setting, &format!("{pointer}/setting"))?;
+    let setting = term_of(state, &role.setting, TermKind::Setting, &format!("{pointer}/setting")).unwrap_or_else(|f| {
+        faults.push((RoleRow::UnknownSetting, f));
+        None
+    });
     if let (Some(Some(p)), Some(s)) = (before, setting) {
         if !s.applies_to.iter().flatten().any(|a| *a == p.name) {
-            return Err(fault(FaultKind::BadValue, pointer, format!("the setting {} does not apply to the part {}", s.name, p.name)));
+            let rule = format!("the setting {} does not apply to the part {}", s.name, p.name);
+            faults.push((RoleRow::SettingDoesNotApply, fault(FaultKind::BadValue, pointer, rule)));
         }
     }
-    Ok(())
+    faults
 }
 
 /// The roles of a device against the state it names; before 0.6 neither
 /// `role_vocabulary` nor a role is a field.
 pub(crate) fn check_roles(d: &Device) -> Result<(), Fault> {
-    let roles = device_roles(d);
+    let of_controls = device_roles(d);
     if d.schema < Some(crate::Version::V0_6) {
         if d.role_vocabulary.is_some() {
             return Err(fault(FaultKind::UnknownField, "/role_vocabulary", "role_vocabulary is not a field before 0.6"));
         }
-        return match roles.first() {
+        return match of_controls.first() {
             Some((p, _)) => Err(fault(FaultKind::UnknownField, p, "role is not a field before 0.6")),
             None => Ok(()),
         };
@@ -178,9 +204,20 @@ pub(crate) fn check_roles(d: &Device) -> Result<(), Fault> {
         })?),
         None => None,
     };
-    for (pointer, role) in roles {
-        let state = state.ok_or_else(|| fault(FaultKind::Missing, "/role_vocabulary", "a descriptor with a role names the vocabulary state it was written with"))?;
-        check_role(state, role, &pointer)?;
+    let named = || state.ok_or_else(|| fault(FaultKind::Missing, "/role_vocabulary", "a descriptor with a role names the vocabulary state it was written with"));
+    for (pointer, role) in of_controls {
+        if let Some((_, f)) = role_faults(named()?, role, &pointer).into_iter().next() {
+            return Err(f);
+        }
+    }
+    // The meanings of one control: each row of the faults on every meaning before the next one.
+    for meanings in meaning_roles(d) {
+        let state = named()?;
+        let faults = meanings.iter().flat_map(|(pointer, role)| role_faults(state, role, pointer));
+        // `min_by_key` keeps the first of a row: the earliest meaning.
+        if let Some((_, f)) = faults.min_by_key(|(row, _)| *row) {
+            return Err(f);
+        }
     }
     Ok(())
 }

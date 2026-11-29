@@ -13,7 +13,13 @@
       "id": 1,
       "name": "A device whose name",
       "port": 1,
-      "channel": 1
+      "channel": 3
+    },
+    {
+      "id": 2,
+      "name": "A device whose name",
+      "port": 1,
+      "channel": 4
     }
   ],
   "overlays": [
@@ -116,7 +122,7 @@
           "id": "value",
           "message": {
             "type": "cc7",
-            "deviceId": 1,
+            "deviceId": 2,
             "parameterNumber": 75,
             "min": 0,
             "max": 127
@@ -149,7 +155,7 @@
           "id": "value",
           "message": {
             "type": "cc7",
-            "deviceId": 1,
+            "deviceId": 2,
             "parameterNumber": 76,
             "min": 0,
             "max": 127
@@ -238,7 +244,7 @@
           "id": "value",
           "message": {
             "type": "cc14",
-            "deviceId": 1,
+            "deviceId": 2,
             "parameterNumber": 1,
             "min": 0,
             "max": 16383
@@ -271,7 +277,7 @@
           "id": "value",
           "message": {
             "type": "cc7",
-            "deviceId": 1,
+            "deviceId": 2,
             "parameterNumber": 40,
             "min": 0,
             "max": 127
@@ -304,7 +310,7 @@
           "id": "value",
           "message": {
             "type": "nrpn",
-            "deviceId": 1,
+            "deviceId": 2,
             "parameterNumber": 388,
             "min": 0,
             "max": 16383

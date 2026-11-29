@@ -5,7 +5,7 @@
 
 use crate::credit::source_text;
 use crate::xml::escape;
-use crate::{lose_what_no_way_says, Contract, Fault, FaultKind, Loss, Translated};
+use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
 use osd::{Descriptor, Device, Resolved, Source};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -83,7 +83,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
             let Some(e) = e.as_object() else { continue };
             let ptr = format!("/cc_params/entries/{n}");
             if let Some(typed) = d.cc_params.as_ref().and_then(|c| c.entries.get(n)) {
-                lose_what_no_way_says(typed, n, &mut losses);
+                lose_what_no_export_carries(typed, n, &mut losses);
             }
             let ways = e.get("ways").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
             // The first way that is a Control Change is the one written; each other way is named lost.
@@ -107,16 +107,20 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
             let osc = e.get("osc").and_then(Value::as_str).unwrap_or("");
             let section = e.get("section").and_then(Value::as_str);
             let slash_section = section.filter(|s| s.starts_with('/'));
+            // A control with possible meanings is named from its address, never as from a path.
+            let grouped = e.contains_key("possible_meanings");
             let role = role_paths.iter().find(|(p, _)| *p == format!("{ptr}/role")).map(|(_, r)| r.as_str());
-            let name = role.or(slash_section).unwrap_or(osc);
+            let name = role.or(slash_section.filter(|_| !grouped)).unwrap_or(osc);
             if section.is_some() {
                 if role.is_some() {
                     loss(&mut losses, format!("{ptr}/section"), "the control has a role: its path is the name, the section has no field");
                 } else if slash_section.is_none() {
                     loss(&mut losses, format!("{ptr}/section"), "a free section is not a path: it is never a name");
+                } else if grouped {
+                    loss(&mut losses, format!("{ptr}/section"), "the control has possible meanings: it is named from its address, the section has no field");
                 }
             }
-            for key in e.keys().filter(|k| !["ways", "osc", "section", "role"].contains(&k.as_str())) {
+            for key in e.keys().filter(|k| !["ways", "osc", "section", "role", "possible_meanings"].contains(&k.as_str())) {
                 loss(&mut losses, format!("{ptr}/{}", segment(key)), "the device definition has no field for it: only the name of the CC is written");
             }
             for (m, w) in ways.iter().enumerate() {

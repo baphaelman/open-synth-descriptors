@@ -1,0 +1,15 @@
+{
+  "_about": "In a chain of `midi_of`, an empty `source` of a reading the join keeps is refused as BadValue in the file that writes it, at its `source` in that file (`/commands/0`), not in the file asked for at the place it would take in the joined device (`/commands/1`).",
+  "resolve": "acme/a",
+  "fault": {
+    "kind": "BadValue",
+    "file": "acme/b",
+    "pointer": "/commands/0/readings/0/source"
+  },
+  "schema_refused": [
+    {
+      "file": "acme/b",
+      "pointer": "/commands/0/readings/0/source"
+    }
+  ]
+}

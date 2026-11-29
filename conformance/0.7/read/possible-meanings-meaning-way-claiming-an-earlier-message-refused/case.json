@@ -1,0 +1,9 @@
+{
+  "_about": "A way of a meaning that claims the message of an earlier control is refused at that way.",
+  "read": "device",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/1/possible_meanings/0/ways/1"
+  }
+}

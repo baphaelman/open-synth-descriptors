@@ -96,7 +96,7 @@ fn a_key_the_maker_does_not_document_is_in_the_losses_at_any_depth() {
 #[test]
 fn each_documented_attribute_the_import_does_not_read_is_in_the_losses() {
     let attributes: [(&str, &[&str]); 7] = [
-        ("/devices/0", &["name", "port", "channel", "interfaces", "runningStatus", "rate", "patch"]),
+        ("/devices/0", &["name", "port", "interfaces", "runningStatus", "rate", "patch"]),
         ("/overlays/0/items/0", &["bitmap", "color"]),
         ("/groups/0", &["pageId", "bounds", "color", "variant", "font", "values"]),
         ("/controls/0", &["type", "color", "variant", "mode", "font", "bounds", "pageId", "controlSetId", "visible", "inputs", "events", "valueRefs"]),
@@ -165,6 +165,6 @@ fn the_name_the_message_and_the_items_a_control_carries_are_not_named() {
 }
 
 #[test]
-fn the_device_of_a_message_is_in_the_losses_as_the_setting_of_the_controller() {
-    assert_held(&lost_of(&full()), &["/controls/0/values/0/message/deviceId", "/controls/1/values/0/message/deviceId"]);
+fn the_device_of_a_control_and_its_channel_are_followed_and_not_named() {
+    assert_not_named(&lost_of(&full()), &["/devices/0/channel", "/controls/0/values/0/message/deviceId"]);
 }

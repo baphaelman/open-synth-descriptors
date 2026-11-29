@@ -201,11 +201,23 @@ fn shared(path: &str) -> Option<Vec<Case>> {
     })
 }
 
+/// The control given two possible meanings in the place of its title, the list lost.
+fn possible_meanings() -> Case {
+    let p = format!("{E}/possible_meanings");
+    let meanings = json!([{"title": "Release"}, {"title": "Attack"}]);
+    lose(p.clone(), &[("/cc_params/entries/0/title", Value::Null), (&p, meanings)])
+}
+
 fn midi_cases(path: &str) -> Vec<Case> {
     // Two ways of different scales and a default: the import writes the scale back.
     let scaled = || vec![(W, json!([cc(74), nrpn(14)])), ("/cc_params/entries/0/default", json!(64)), ("/cc_params/entries/0/scale", json!([0, 127]))];
     match path {
         "/commands" => vec![lose("/commands", &[("/commands", json!([{"osc": "/dump", "frame": [240, 247]}]))])],
+        // A control without a way is a row too; one of an RPN alone comes back without it.
+        "/cc_params/entries" => vec![
+            keep("/cc_params/entries", &[("/cc_params/entries/1", json!({"osc": "/x", "title": "X", "ways": []}))]),
+            lose("/cc_params/entries", &[("/cc_params/entries/1", json!({"osc": "/x", "title": "X", "ways": [rpn(14)]}))]),
+        ],
         "/device/name" => vec![keep("/device/name", &[]), lose("/device/name", &[("/cc_params", Value::Null)])],
         "/device/vendor" => vec![keep("/device/vendor", &[]), lose("/device/vendor", &[("/cc_params", Value::Null)])],
         "/cc_params/entries/N/title" => vec![keep(format!("{E}/title"), &[]), lose(format!("{E}/title"), &[("/cc_params/entries/0/title", Value::Null)])],
@@ -213,15 +225,20 @@ fn midi_cases(path: &str) -> Vec<Case> {
         "/cc_params/entries/N/value_description" => vec![entry(true, "value_description", json!("0 closed"))],
         "/cc_params/entries/N/notes" => vec![entry(true, "notes", json!("a note"))],
         "/cc_params/entries/N/scale" => vec![keep(format!("{E}/scale"), &scaled()), entry(false, "scale", json!([0, 127]))],
+        // Only an entry without a way has a range: its row writes it in the CC bounds.
+        "/cc_params/entries/N/range" => vec![case(true, format!("{E}/range"), &[(W, json!([])), ("/cc_params/entries/0/range", json!([0, 3]))])],
         "/cc_params/entries/N/default" => vec![
             entry(true, "default", json!(64)),
+            case(true, format!("{E}/default"), &[(W, json!([])), ("/cc_params/entries/0/range", json!([0, 3])), ("/cc_params/entries/0/default", json!(2))]),
+            case(false, format!("{E}/default"), &[(W, json!([])), ("/cc_params/entries/0/default", json!(2))]),
             case(false, format!("{E}/default"), &[(W, json!([rpn(14), cc(74)])), ("/cc_params/entries/0/default", json!(5))]),
         ],
         "/cc_params/entries/N/values" => vec![entry(false, "values", json!([{"value": 0, "title": "Off"}]))],
         "/cc_params/entries/N/polarity" => vec![entry(true, "polarity", json!("bipolar"))],
+        "/cc_params/entries/N/possible_meanings" => vec![possible_meanings()],
         "/cc_params/entries/N/section" => vec![keep(format!("{E}/section"), &[])],
         "/cc_params/entries/N/expects" => vec![entry(false, "expects", json!("continuous"))],
-        "/cc_params/entries/N/ways" => vec![keep(W, &[]), lose(W, &[(W, json!([cc(74), {"ctrlType": "pBend"}]))])],
+        "/cc_params/entries/N/ways" => vec![keep(W, &[]), keep(W, &[(W, json!([]))]), lose(W, &[(W, json!([cc(74), {"ctrlType": "pBend"}]))])],
         "/cc_params/entries/N/ways/M/ctrlType" => vec![
             ways(true, "0/ctrlType", json!([cc(74)])),
             ways(false, "1/ctrlType", json!([cc(74), {"ctrlType": "pBend"}])),
@@ -245,6 +262,15 @@ fn midi_cases(path: &str) -> Vec<Case> {
         ],
         "/cc_params/entries/N/ways/M/transmit" => vec![ways(false, "0/transmit", json!([with(cc(74), "transmit", json!("relative"))]))],
         "/cc_params/entries/N/ways/M/recognize" => vec![ways(false, "0/recognize", json!([with(cc(74), "recognize", json!("relative"))]))],
+        "/cc_params/entries/N/ways/M/slice" => {
+            let sliced = |slice: [i64; 2]| with(with(cc(74), "range", json!(slice)), "slice", json!(slice));
+            let beside = json!({"osc": "/filter/drive", "title": "Drive", "section": "Filter", "ways": [sliced([64, 127])]});
+            vec![
+                case(true, format!("{W}/0/slice"), &[(W, json!([sliced([0, 63])])), ("/cc_params/entries/1", beside)]),
+                ways(false, "0/slice", json!([sliced([0, 63])])),
+                ways(false, "0/slice", json!([with(cc(74), "slice", json!([0, 63]))])),
+            ]
+        }
         other => shared(other).unwrap_or_else(|| panic!("no case for the row `{other}`: a property of the schema needs its case")),
     }
 }
@@ -253,7 +279,44 @@ fn electra_cases(path: &str) -> Vec<Case> {
     let long = "A name far too long for the controller to show whole";
     let relative = || with(with(cc7(74), "transmit", json!("relative")), "recognize", json!("relative"));
     let named_values = |a: &str, b: &str| json!([{"value": 0, "title": a}, {"value": 1, "title": b}]);
+    // Two devices that share a channel, each named by a value of the context `device` with the
+    // notes the import writes, and each control in one of them.
+    let two_devices = || {
+        let values = json!([{"id": "1", "_name": "Lead", "_port": 1}, {"id": "2", "_name": "Bass", "_port": 2}]);
+        let beside = json!({"osc": "/filter/drive", "title": "Drive", "section": "Filter", "channel": 0,
+            "ways": [with(cc7(75), "in", json!({"device": "2"}))]});
+        vec![
+            ("/contexts", json!({"device": {"values": values}})),
+            (W, json!([with(cc7(74), "in", json!({"device": "1"}))])),
+            ("/cc_params/entries/1", beside),
+        ]
+    };
     match path {
+        "/contexts" => {
+            let mut cases = vec![case(true, "/contexts", &two_devices())];
+            cases.extend(shared(path).unwrap());
+            cases
+        }
+        "/cc_params/entries/N/channel" => {
+            let p = format!("{E}/channel");
+            // Without a channel, the control comes back with that of the device written.
+            vec![entry(true, "channel", json!(3)), lose(p.clone(), &[(&p, Value::Null)])]
+        }
+        "/cc_params/entries/N/ways/M/in" => {
+            let mut cases = vec![case(true, format!("{W}/0/in"), &two_devices())];
+            cases.extend(shared(path).unwrap());
+            cases
+        }
+        "/cc_params/entries/N/ways/M/slice" => {
+            let sliced = |slice: [i64; 2]| with(with(cc7(74), "range", json!(slice)), "slice", json!(slice));
+            let beside = json!({"osc": "/filter/drive", "title": "Drive", "section": "Filter", "channel": 0,
+                "ways": [sliced([64, 127])]});
+            vec![
+                case(true, format!("{W}/0/slice"), &[(W, json!([sliced([0, 63])])), ("/cc_params/entries/1", beside)]),
+                ways(false, "0/slice", json!([sliced([0, 63])])),
+                ways(false, "0/slice", json!([with(cc7(74), "slice", json!([0, 63]))])),
+            ]
+        }
         "/device/name" => vec![keep("/device/name", &[]), lose("/device/name", &[("/device/name", json!(long))])],
         "/device/vendor" => vec![lose("/device/vendor", &[("/device/vendor", json!("Lofty"))])],
         "/cc_params/entries/N/title" => vec![
@@ -268,6 +331,7 @@ fn electra_cases(path: &str) -> Vec<Case> {
         "/cc_params/entries/N/default" => vec![entry(false, "default", json!(64))],
         "/cc_params/entries/N/values" => vec![entry(true, "values", named_values("Off", "On")), entry(false, "values", named_values("Off", long))],
         "/cc_params/entries/N/polarity" => vec![entry(false, "polarity", json!("bipolar"))],
+        "/cc_params/entries/N/possible_meanings" => vec![possible_meanings()],
         "/cc_params/entries/N/section" => vec![keep(format!("{E}/section"), &[]), entry(false, "section", json!(long))],
         "/cc_params/entries/N/expects" => vec![entry(false, "expects", json!("switch")), entry(false, "expects", json!("continuous"))],
         "/cc_params/entries/N/ways" => vec![keep(W, &[]), lose(W, &[(W, json!([cc7(74), {"ctrlType": "pBend"}]))])],
@@ -516,6 +580,7 @@ rows!(midi_csv_device_table, Format::MidiCsv, "midi-csv", false,
     the_row_of_control_role_says_what_the_code_does => "/cc_params/entries/N/role",
     the_row_of_control_ways_says_what_the_code_does => "/cc_params/entries/N/ways",
     the_row_of_control_readings_says_what_the_code_does => "/cc_params/entries/N/readings",
+    the_row_of_control_possible_meanings_says_what_the_code_does => "/cc_params/entries/N/possible_meanings",
     the_row_of_control_underscore_notes_says_what_the_code_does => "/cc_params/entries/N/_*",
     the_row_of_way_ctrltype_says_what_the_code_does => "/cc_params/entries/N/ways/M/ctrlType",
     the_row_of_way_ctrlindex_says_what_the_code_does => "/cc_params/entries/N/ways/M/ctrlIndex",
@@ -603,6 +668,7 @@ rows!(electra_one_device_table, Format::ElectraOne, "electra-one", true,
     the_row_of_control_role_says_what_the_code_does => "/cc_params/entries/N/role",
     the_row_of_control_ways_says_what_the_code_does => "/cc_params/entries/N/ways",
     the_row_of_control_readings_says_what_the_code_does => "/cc_params/entries/N/readings",
+    the_row_of_control_possible_meanings_says_what_the_code_does => "/cc_params/entries/N/possible_meanings",
     the_row_of_control_underscore_notes_says_what_the_code_does => "/cc_params/entries/N/_*",
     the_row_of_way_ctrltype_says_what_the_code_does => "/cc_params/entries/N/ways/M/ctrlType",
     the_row_of_way_ctrlindex_says_what_the_code_does => "/cc_params/entries/N/ways/M/ctrlIndex",

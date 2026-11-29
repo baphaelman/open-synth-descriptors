@@ -165,7 +165,8 @@ fn a_claim_of_a_control_that_mixes_kinds_in_0_4_or_0_5_is_named_at_the_control()
     let mixed = json!({"osc": "/m", "cc": 5, "nrpn_msb": 1, "nrpn_lsb": 0});
     let alone = json!({"osc": "/a", "nrpn_msb": 1, "nrpn_lsb": 0});
     for version in [Version::V0_4, Version::V0_5] {
-        for entries in [json!([alone, mixed]), json!([mixed, alone])] {
+        // Two equal controls are no two possible meanings: the claim stays refused.
+        for entries in [json!([alone, alone]), json!([mixed, mixed])] {
             // 0.6 refuses a control that mixes kinds: 0.7 alone converts it.
             let doc = controls(version, entries);
             assert_claim(&refused_in_0_7(&doc, "/cc_params/entries/1"), &doc, "/cc_params/entries/0");
@@ -289,10 +290,10 @@ fn resolving_refuses_a_target_0_7_cannot_convert_even_when_the_file_replaces_the
 
 #[test]
 fn resolving_names_the_claim_of_a_refused_target_as_its_text_writes_it() {
-    // A control that mixes kinds, which 0.7 alone converts, claims the NRPN of another.
+    // A control that mixes kinds, which 0.7 alone converts, written twice.
     let b = controls(Version::V0_5, json!([
         {"osc": "/a", "cc": 2, "nrpn_msb": 1, "nrpn_lsb": 0},
-        {"osc": "/b", "nrpn_msb": 1, "nrpn_lsb": 0}
+        {"osc": "/a", "cc": 2, "nrpn_msb": 1, "nrpn_lsb": 0}
     ]));
     let a = variant(Version::V0_7, "acme/b", json!({}));
     let f = unresolved(&[("acme/a", &a), ("acme/b", &b)], FaultKind::NotConvertible, "acme/b", "/cc_params/entries/1");

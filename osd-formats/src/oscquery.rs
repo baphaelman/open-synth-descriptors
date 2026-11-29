@@ -4,7 +4,7 @@
 
 use crate::credit::{credit_text, uncarried_source_fields};
 use crate::importer::check_source;
-use crate::{lose_what_no_way_says, Contract, Fault, FaultKind, Loss, Translated};
+use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
 use osd::{Address, ArgType, Command, Device, Resolved, Segment, Source, Trigger};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -362,16 +362,29 @@ fn lose_nulls(entries: &[Entry], args: &[Value], at: &str, losses: &mut Vec<Loss
     }
 }
 
-/// The command a method makes, `None` when its type has no argument type in the descriptor.
-fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<Loss>) -> Option<Value> {
+/// The argument type of the descriptor a tag is read as, `None` when it has none.
+fn argument_type(tag: char) -> Option<(&'static str, ArgType)> {
+    match tag {
+        'i' | 'h' => Some(("int", ArgType::Int)),
+        'f' | 'd' => Some(("float", ArgType::Float)),
+        's' | 'S' | 'c' => Some(("string", ArgType::String)),
+        'T' | 'F' => Some(("bool", ArgType::Bool)),
+        _ => None,
+    }
+}
+
+/// The command a method makes, `Ok(None)` when its path makes none. `Err` is the first tag of its
+/// type that has no argument type in the descriptor: the method is not imported, and this names no loss.
+fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<Loss>) -> Result<Option<Value>, char> {
     let ty = o.get("TYPE").and_then(Value::as_str).unwrap_or("");
     if ty == IMPULSE {
-        return impulse_command(o, ptr, relative, losses);
+        return Ok(impulse_command(o, ptr, relative, losses));
     }
+    let typed = tags(ty).into_iter().map(|tag| argument_type(tag).map(|read| (tag, read)).ok_or(tag)).collect::<Result<Vec<_>, _>>()?;
     if ty.contains(['[', ']']) {
         loss(losses, format!("{ptr}/TYPE"), "the arrays of the type are not kept: their arguments are read one after the other");
     }
-    let count = tags(ty).len();
+    let count = typed.len();
     let (names_at, ranges_at) = (format!("{ptr}/EXTENDED_TYPE"), format!("{ptr}/RANGE"));
     // The check of the node has read both attributes beside the TYPE.
     let of_arguments = |key: &str, at: &str| o.get(key).and_then(|v| entries(v, ty, at).ok()).unwrap_or_default();
@@ -384,17 +397,7 @@ fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<L
     let mut used: Vec<String> = Vec::new();
     // The tags the export writes otherwise: several tags read as one argument type.
     let mut rewritten = Vec::new();
-    for (i, tag) in tags(ty).into_iter().enumerate() {
-        let (kind, read_as) = match tag {
-            'i' | 'h' => ("int", ArgType::Int),
-            'f' | 'd' => ("float", ArgType::Float),
-            's' | 'S' | 'c' => ("string", ArgType::String),
-            'T' | 'F' => ("bool", ArgType::Bool),
-            other => {
-                loss(losses, format!("{ptr}/TYPE"), format!("the tag {other:?} has no argument type in the descriptor: the method is not imported"));
-                return None;
-            }
-        };
+    for (i, (tag, (kind, read_as))) in typed.into_iter().enumerate() {
         if tag_of(read_as) != tag {
             rewritten.push(format!("{tag} comes back as {}", tag_of(read_as)));
         }
@@ -451,7 +454,9 @@ fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<L
     } else if let Some(reason) = unnamed {
         loss(losses, names_at, reason);
     }
-    let osc = command_osc(ptr, relative, losses)?;
+    let Some(osc) = command_osc(ptr, relative, losses) else {
+        return Ok(None);
+    };
     if !rewritten.is_empty() {
         loss(losses, format!("{ptr}/TYPE"), format!("the descriptor does not keep these type tags, and the export writes others: {}", rewritten.join(", ")));
     }
@@ -460,21 +465,45 @@ fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<L
     if !args.is_empty() {
         c.insert("args".into(), Value::Array(args));
     }
-    Some(Value::Object(c))
+    Ok(Some(Value::Object(c)))
+}
+
+/// Names each attribute of a method not imported for `tag` that nothing else names. The FULL_PATH
+/// of a node whose CONTENTS lead to a command is carried: the export writes it on the container.
+fn lose_untyped(o: &Map<String, Value>, ptr: &str, tag: char, holds_a_command: bool, losses: &mut Vec<Loss>) {
+    let refused = format!("the tag {tag:?} has no argument type in the descriptor: the method is not imported");
+    for (key, reason) in [
+        ("FULL_PATH", "the method is not imported: no command takes its address"),
+        ("ACCESS", "the method is not imported: its access is not carried"),
+        ("TYPE", refused.as_str()),
+        ("RANGE", "the method is not imported: no argument takes its range"),
+        ("EXTENDED_TYPE", "the method is not imported: no argument takes its names"),
+    ] {
+        if o.contains_key(key) && !(key == "FULL_PATH" && holds_a_command) {
+            loss(losses, format!("{ptr}/{key}"), reason);
+        }
+    }
 }
 
 fn visit(node: &Value, ptr: &str, prefix: &str, commands: &mut Vec<Value>, losses: &mut Vec<Loss>) {
     let Some(o) = node.as_object() else { return };
     lost_attributes(o, ptr, losses);
     let has_contents = o.contains_key("CONTENTS");
+    // The tag a method is left out for: what it loses depends on what its CONTENTS give.
+    let mut refused = None;
     match o.get("ACCESS").and_then(Value::as_i64) {
         Some(2 | 3) => {
-            if o["ACCESS"] == 3 {
-                loss(losses, format!("{ptr}/ACCESS"), "the read side of a method (its value, its changes) is not carried: only the command that writes it is");
-            }
             let full = o.get("FULL_PATH").and_then(Value::as_str).unwrap_or("");
-            if let Some(c) = command(o, ptr, full.strip_prefix(prefix).unwrap_or(full), losses) {
-                commands.push(c);
+            let first = losses.len();
+            match command(o, ptr, full.strip_prefix(prefix).unwrap_or(full), losses) {
+                Ok(c) => {
+                    if o["ACCESS"] == 3 {
+                        let reason = "the read side of a method (its value, its changes) is not carried: only the command that writes it is";
+                        losses.insert(first, Loss { place: format!("{ptr}/ACCESS"), reason: reason.into() });
+                    }
+                    commands.extend(c);
+                }
+                Err(tag) => refused = Some(tag),
             }
         }
         Some(1) => loss(losses, ptr, "a read-only method sends nothing: it is no command"),
@@ -487,6 +516,9 @@ fn visit(node: &Value, ptr: &str, prefix: &str, commands: &mut Vec<Value>, losse
         for (k, c) in children {
             visit(c, &format!("{ptr}/CONTENTS/{}", segment(k)), prefix, commands, losses);
         }
+    }
+    if let Some(tag) = refused {
+        lose_untyped(o, ptr, tag, commands.len() > before, losses);
     }
     let container = match o.get("ACCESS").and_then(Value::as_i64) {
         Some(access) => access == 0,
@@ -584,26 +616,54 @@ fn bounds_of(range: Option<[i64; 2]>, fixed: Option<i64>, at: &str, losses: &mut
     }
 }
 
-/// The highest value MIDI fixes for the kind of a controller: 127 for a 7-bit controller, 16383
-/// for a 14-bit one, an NRPN or an RPN; none for an entry of no such kind.
+/// The highest value of a controller's way, a `cc`, an `nrpn` or an `rpn`, on its scale
+/// (`osd::Way::scale`): its width fixes it when it gives no `range`; none for another kind.
 fn span_of(way: &osd::Way) -> Option<i64> {
-    match (way.ctrl_type.as_str(), way.ctrl_index.as_ref().map(Vec::len)) {
-        ("cc", Some(1)) => Some(127),
-        ("cc" | "nrpn" | "rpn", _) => Some(16383),
-        _ => None,
-    }
+    matches!(way.ctrl_type.as_str(), "cc" | "nrpn" | "rpn").then(|| way.scale()[1])
 }
 
 /// The way a namespace carries of a control, the first in the order written (its range is the
-/// control's), and the named values of the control as that way carries them; every other way is a
-/// loss at its place.
-fn carried_way<'a>(ways: &'a [osd::Way], values: Option<&osd::NamedValues>, entry: &impl Scaled, at: &str, losses: &mut Vec<Loss>) -> (Option<&'a osd::Way>, Option<BTreeMap<String, i64>>) {
+/// control's), and the named values of the control as that way carries them; every other field of
+/// that way and every other way is a loss at its place.
+fn carried_way<'a>(ways: &'a [osd::Way], values: Option<&osd::NamedValues>, scale: Option<[i64; 2]>, entry: &impl Scaled, at: &str, losses: &mut Vec<Loss>) -> (Option<&'a osd::Way>, Option<BTreeMap<String, i64>>) {
     for m in 1..ways.len() {
         loss(losses, format!("{at}/ways/{m}"), "a namespace says one range per address: the first way gives it, the other ways name messages it does not say");
     }
     let first = ways.first();
+    if let Some(way) = first {
+        lose_all_but_range(way, &format!("{at}/ways/0"), losses);
+    }
+    // Without a way, `lost_without_a_way` names the scale.
+    if first.is_some() && scale.is_some() {
+        loss(losses, format!("{at}/scale"), "a namespace has no attribute for a reference scale: its RANGE is that of the first way");
+    }
     let named = values.map(|v| v.iter().map(|n| (n.title.clone(), first.map_or(n.value, |w| entry.in_way(n.value, w)))).collect());
     (first, named)
+}
+
+/// The fields of the way at `at` that the node does not carry: all but its `range`.
+fn lose_all_but_range(way: &osd::Way, at: &str, losses: &mut Vec<Loss>) {
+    // Every field is named here, so a new one of `osd::Way` does not compile until it has its fate.
+    let osd::Way { ctrl_type: _, ctrl_index, pr, p, c, r, id, value_bits, range: _, transmit, recognize, nrpn_lsb_range, held_in, slice, remarks } = way;
+    let fields = [
+        ("ctrlType", true),
+        ("ctrlIndex", ctrl_index.is_some()),
+        ("pr", pr.is_some()),
+        ("p", p.is_some()),
+        ("c", c.is_some()),
+        ("r", r.is_some()),
+        ("id", id.is_some()),
+        ("value_bits", value_bits.is_some()),
+        ("transmit", transmit.is_some()),
+        ("recognize", recognize.is_some()),
+        ("nrpn_lsb_range", nrpn_lsb_range.is_some()),
+        ("in", held_in.is_some()),
+        ("slice", slice.is_some()),
+    ];
+    let given = fields.into_iter().filter(|(_, present)| *present).map(|(field, _)| field.to_string());
+    for field in given.chain(remarks.keys().map(|key| segment(key))) {
+        loss(losses, format!("{at}/{field}"), "the namespace has no attribute for it: of the first way it writes the range alone");
+    }
 }
 
 /// The fields of an entry with no way that the node does not carry: its `range` alone is the node's.
@@ -728,6 +788,11 @@ fn command_node(n: usize, c: &Command, prefix: &str, losses: &mut Vec<Loss>) -> 
             loss(losses, format!("{at}/{field}"), "a namespace says what an address takes, not what it sends");
         }
     }
+    for (field, present) in [("id", c.id.is_some()), ("readings", c.readings.is_some())] {
+        if present {
+            loss(losses, format!("{at}/{field}"), "the namespace has no attribute for it");
+        }
+    }
     for key in c.remarks.keys() {
         loss(losses, format!("{at}/{}", segment(key)), "the namespace has no attribute for it");
     }
@@ -804,6 +869,8 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
         ("/device/rate_limit_hz", info.rate_limit_hz.is_some()),
         ("/device/kind", info.kind.is_some()),
         ("/device/transport", info.transport.is_some()),
+        ("/device/stands_for", info.stands_for.is_some()),
+        ("/device/fidelity", info.fidelity.is_some()),
     ] {
         if present {
             loss(&mut losses, pointer, "the namespace has no attribute for it");
@@ -816,6 +883,9 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
         ("/capabilities", d.capabilities.is_some()),
         ("/role_vocabulary", d.role_vocabulary.is_some()),
         ("/midi_of", d.midi_of.is_some()),
+        ("/contexts", d.contexts.is_some()),
+        ("/sound_transfers", d.sound_transfers.is_some()),
+        ("/resources", d.resources.is_some()),
         ("/loads_sounds_of", d.loads_sounds_of.is_some()),
         ("/identity", d.identity.is_some()),
         ("/programs", d.programs.is_some()),
@@ -834,9 +904,12 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     for key in d.remarks.keys() {
         loss(&mut losses, format!("/{}", segment(key)), "the namespace has no attribute for it");
     }
-    for (n, s) in sources.iter().enumerate() {
-        for field in uncarried_source_fields(s) {
-            loss(&mut losses, format!("/sources/{n}/{}", segment(&field)), "the DESCRIPTION of the device node carries the credit and the licence of a source, nothing more");
+    let shared = d.midi_of_sources.as_deref().unwrap_or_default();
+    for (list, credited) in [("sources", sources.as_slice()), ("midi_of_sources", shared)] {
+        for (n, s) in credited.iter().enumerate() {
+            for field in uncarried_source_fields(s) {
+                loss(&mut losses, format!("/{list}/{n}/{}", segment(&field)), "the DESCRIPTION of the device node carries the credit and the licence of a source, nothing more");
+            }
         }
     }
 
@@ -846,7 +919,8 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     if let Some(v) = info.vendor.as_ref().filter(|v| !v.is_empty()) {
         description.push_str(&format!(" by {v}"));
     }
-    description.push_str(&format!(". Source: {}", credit_text(sources)));
+    let credited: Vec<Source> = sources.iter().chain(shared).cloned().collect();
+    description.push_str(&format!(". Source: {}", credit_text(&credited)));
     let mut root = container("/");
     let mut device_node = container(prefix);
     device_node["DESCRIPTION"] = json!(description);
@@ -891,7 +965,7 @@ fn finish(mut root: Value, d: &Device, mut losses: Vec<Loss>) -> Result<Translat
         }
         for (n, e) in cc.entries.iter().enumerate() {
             let at = format!("/cc_params/entries/{n}");
-            lose_what_no_way_says(e, n, &mut losses);
+            lose_what_no_export_carries(e, n, &mut losses);
             for (field, present) in [
                 ("title", e.title.is_some()),
                 ("description", e.description.is_some()),
@@ -905,6 +979,9 @@ fn finish(mut root: Value, d: &Device, mut losses: Vec<Loss>) -> Result<Translat
                 ("transform", e.transform.is_some()),
                 ("transform_reverse", e.transform_reverse.is_some()),
                 ("role", e.role.is_some()),
+                ("priority", e.priority.is_some()),
+                ("step_count", e.step_count.is_some()),
+                ("readings", e.readings.is_some()),
             ] {
                 if present {
                     loss(&mut losses, format!("{at}/{field}"), "the namespace has no attribute for it");
@@ -913,7 +990,7 @@ fn finish(mut root: Value, d: &Device, mut losses: Vec<Loss>) -> Result<Translat
             for key in e.remarks.keys() {
                 loss(&mut losses, format!("{at}/{}", segment(key)), "the namespace has no attribute for it");
             }
-            let (first, named) = carried_way(&e.ways, e.values.as_ref(), e, &at, &mut losses);
+            let (first, named) = carried_way(&e.ways, e.values.as_ref(), e.scale, e, &at, &mut losses);
             let range = match first {
                 Some(w) => bounds_of(w.range, span_of(w), &format!("{at}/ways/0"), &mut losses),
                 None => {
@@ -931,6 +1008,9 @@ fn finish(mut root: Value, d: &Device, mut losses: Vec<Loss>) -> Result<Translat
         for field in ["get_frame", "set_frame"] {
             loss(&mut losses, format!("/params/{field}"), "a namespace says what an address takes, not what it sends");
         }
+        if p.value_type.is_some() {
+            loss(&mut losses, "/params/value_type", "the namespace has no attribute for how a value is written in the frames");
+        }
         for key in p.remarks.keys() {
             loss(&mut losses, format!("/params/{}", segment(key)), "the namespace has no attribute for it");
         }
@@ -945,6 +1025,9 @@ fn finish(mut root: Value, d: &Device, mut losses: Vec<Loss>) -> Result<Translat
                 ("transform", e.transform.is_some()),
                 ("transform_reverse", e.transform_reverse.is_some()),
                 ("role", e.role.is_some()),
+                ("priority", e.priority.is_some()),
+                ("step_count", e.step_count.is_some()),
+                ("readings", e.readings.is_some()),
             ] {
                 if present {
                     loss(&mut losses, format!("{at}/{field}"), "the namespace has no attribute for it");
@@ -953,7 +1036,7 @@ fn finish(mut root: Value, d: &Device, mut losses: Vec<Loss>) -> Result<Translat
             for key in e.remarks.keys() {
                 loss(&mut losses, format!("{at}/{}", segment(key)), "the namespace has no attribute for it");
             }
-            let (first, named) = carried_way(&e.ways, e.values.as_ref(), e, &at, &mut losses);
+            let (first, named) = carried_way(&e.ways, e.values.as_ref(), e.scale, e, &at, &mut losses);
             let range = match first {
                 Some(w) => bounds_of(w.range, None, &format!("{at}/ways/0"), &mut losses),
                 None => {

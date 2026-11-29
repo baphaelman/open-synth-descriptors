@@ -139,15 +139,23 @@ An invented software, "Loam", which speaks both:
     ]
   },
   "commands": [
-    { "osc": "/loam/start", "frame": [250], "forward": { "path": "/transport/start" } },
+    {
+      "osc": "/loam/start",
+      "frame": [250],
+      "ways": [{ "ctrlType": "osc", "path": "/transport/start", "args": [] }]
+    },
     { "osc": "/loam/save", "frame": [240, 125, 1, 247] },
-    { "osc": "/loam/reload", "forward": { "path": "/project/reload" } }
+    { "osc": "/loam/reload", "ways": [{ "ctrlType": "osc", "path": "/project/reload", "args": [] }] }
   ],
   "replies": [
-    { "match_frame": [240, 125, 2, 247], "match_osc": "/project/saved", "emit_osc": "/loam/saved" }
+    {
+      "match_frame": [240, 125, 2, 247],
+      "ways": [{ "ctrlType": "osc", "path": "/project/saved", "args": [] }],
+      "emit": { "ctrlType": "osc", "path": "/loam/saved", "args": [] }
+    }
   ],
   "subscriptions": [
-    { "on": "startup", "forward": { "path": "/project/listen" } }
+    { "on": "startup", "ways": [{ "ctrlType": "osc", "path": "/project/listen", "args": [] }] }
   ]
 }
 ```
@@ -157,7 +165,7 @@ An invented software, "Loam", which speaks both:
 | `/loam/start` | one of the two: the byte 250 by MIDI, or `/transport/start` by OSC |
 | `/loam/save` | MIDI |
 | `/loam/reload` | OSC |
-| the reply | the SysEx message by MIDI is this reply, and so is the OSC message `/project/saved` |
+| the reply | the SysEx message by MIDI is this reply, and so is the OSC message `/project/saved`; either is reported at `/loam/saved` |
 | the subscription | OSC |
 
 ### What a list says
@@ -173,30 +181,29 @@ This section holds for a descriptor whose `transport` is a list.
 | a frame (section 8.1 of 0.7), such as `commands[].frame` | MIDI |
 | `replies[].match_frame` | MIDI |
 | a way of a control whose `ctrlType` is a MIDI message: each of the eight words of section 5.3.3, `sysex` included | MIDI |
-| the `forward` of a command or of a subscription | OSC |
-| `replies[].match_osc` | OSC |
+| a way of `ctrlType` `osc`, wherever it stands: on a control, in a command, in a subscription, in a reply ([draft 0018, the osc way](0018-a-native-osc-address-as-a-way.md)) | OSC |
 | `passthrough_prefix` | OSC |
 
 A **sender** is whoever sends a message to the device. It is connected to the device by MIDI, by OSC, by both or by neither.
 
-- **A command that writes both `frame` and `forward`** is carried out by one or the other. The sender sends only one of the two messages, never both for the same request, over a transport by which it is connected. Connected by both, the choice is its own: neither the order of the list nor the descriptor says which.
-- **A command that writes only one of the two** passes by that one. A sender that is not connected by it does not send the command and invents nothing: it makes no frame out of a `forward`, and no OSC message out of a `frame`.
-- **A reply that writes both `match_frame` and `match_osc`** is recognised on each one separately. A MIDI message that matches the first, or an OSC message that matches the second, is this reply, without waiting for the other.
+- **A command that writes both `frame` and an `osc` way** is carried out by one or the other. The sender sends only one of the two messages, never both for the same request, over a transport by which it is connected. Connected by both, the choice is its own: neither the order of the list nor the descriptor says which. Among several `osc` ways it takes the first it can write, as draft 0018 says.
+- **A command that writes only one of the two** passes by that one. A sender that is not connected by it does not send the command and invents nothing: it makes no frame out of an `osc` way, and no OSC message out of a `frame`.
+- **A reply that writes both `match_frame` and `ways`** is recognised on each one separately. A MIDI message that matches the first, or an OSC message that matches one of the second, is this reply, without waiting for the other. Its `emit` is the message a tool receives, whichever recognised it.
 
-The `script` of a command or of a reply is not a message and names no transport. This draft says neither by which transport passes a command that writes neither `frame` nor `forward`, nor by which passes an entry of `custom_commands`. The `script` and `custom_commands` are extensions (`x-osd-extension`) that a reader may ignore (section 5.3).
+The `script` of a command or of a reply is not a message and names no transport. This draft says neither by which transport passes a command that writes neither `frame` nor a way, nor by which passes an entry of `custom_commands`. The `script` and `custom_commands` are extensions (`x-osd-extension`) that a reader may ignore (section 5.3).
 
 ### What a list leaves unchanged
 
 - The ways of a control keep their order, and a sender chooses among them as section 5.3.3 of 0.7 says.
 - `commands[].osc` and the `osc` fields of the controls keep their meaning.
 - `midi_in` keeps its meaning (section 9.3).
-- `emit_osc` and `emit_args` keep their meaning: they say how a recognised message is reported.
+- `replies[].emit` is the message a tool receives: it passes by neither transport of the device.
 
-This draft defines no way of a control that is a native OSC message. If a later change adds one, that change says how it passes under a list.
+This draft defines no message of OSC of its own: the `osc` way is that of draft 0018.
 
 ### With an object, or with no transport
 
-With a `transport` that is an object, or with none, this draft adds no rule. In 0.7 `kind` decides: a command goes by its `frame` in `midi`, the way of a device without `transport`, and by its `forward` in `osc` (section 5.3.8 of 0.7). 0.7 does not define what is sent of a command that writes only the form of the other transport; this stays an open point.
+With a `transport` that is an object, or with none, this draft adds no rule. In 0.7 `kind` decides: a command goes by its `frame` in `midi`, the way of a device without `transport`, and by its `forward` in `osc` (section 5.3.8 of 0.7); in 0.8 the `osc` ways of the command take the place of `forward`. 0.7 does not define what is sent of a command that writes only the form of the other transport; this stays an open point.
 
 ### What a reader refuses
 
@@ -298,7 +305,7 @@ Where the draft departs:
 
 ## Open points
 
-- **A capture that only one side gives.** A reply with `match_frame` and `match_osc` is recognised on each separately. `emit_osc` or `emit_args` may use a capture that only one of the two provides: this draft does not say what is then reported when the other one is recognised.
+- **A capture that only one side gives.** A reply with `match_frame` and `ways` is recognised on each separately. `emit` may use a capture that only one of them provides: this draft does not say what is then reported when the other one is recognised.
 - **An object, or no transport.** 0.7 does not define what is sent of a command that writes only the form of the other transport.
 - **The references** marked as not read are to be read at their source.
 

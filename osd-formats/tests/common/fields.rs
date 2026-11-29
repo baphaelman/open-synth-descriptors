@@ -70,6 +70,19 @@ pub fn differences(given: &Value, back: &Value) -> Vec<String> {
     out
 }
 
+/// One loss at the place and none under it, with a reason.
+#[track_caller]
+pub fn lost_once(lost: &[Loss], place: &str) {
+    let found: Vec<&Loss> = lost.iter().filter(|l| under(&l.place, place)).collect();
+    assert!(found.len() == 1 && found[0].place == place && !found[0].reason.is_empty(), "one loss at {place}, with a reason: {found:?}\nlosses: {lost:?}");
+}
+
+/// No loss at the place nor under it.
+#[track_caller]
+pub fn not_lost(lost: &[Loss], place: &str) {
+    assert!(!lost.iter().any(|l| under(&l.place, place)), "no loss at {place}: {lost:?}");
+}
+
 // ---- a device through a format and back ---------------------------------------------------
 
 /// The JSON a device is written as.
@@ -222,6 +235,10 @@ pub fn base(format: Format) -> Value {
         doc["device"]["vendor"] = json!("Lofty");
     }
     doc["cc_params"] = json!({"entries": [{"osc": "/filter/cutoff", "title": "Cutoff", "section": "Filter", "ways": [way]}]});
+    // A preset writes each control on the channel of a device, which the import gives back.
+    if format == Format::ElectraOne {
+        doc["cc_params"]["entries"][0]["channel"] = json!(0);
+    }
     doc
 }
 

@@ -12,6 +12,8 @@ The SysEx settings of the `params` block stay whole in the OSD descriptor and ar
 
 The standard requires a `title`: the export writes the `title` of the control, and, only when `title` is absent, the `paramPath` of its role, else its `section` when that starts with `/`, else its `osc` address; the `description` of the control is written when it has one. A control without a `title` comes back from a round trip with the derived title as its explicit `title`. A `section` is written as a `paramPath` only for a control without a role and only when it starts with `/`; a free section is never written as a path.
 
+A control with possible meanings (0.7) is written from its own fields, its `title` its `osc` address and with no `paramPath`, its section never written as one: never from the title of a meaning, nor from their union, with none of their roles, values, ranges, polarities or ways. The losses name its `possible_meanings`, at `/cc_params/entries/N/possible_meanings`.
+
 ## What the import reads
 
 A `ChCtrlList` or `AllCtrlList` array, or the object above. A `ctrlType` outside the nine of the standard (`param` among them), a `ctrlMapId` that the object's `CtrlMapList` does not hold, an entry without `ctrlType` or `ctrlIndex`, or a JSON that is not a list is refused (`InvalidFile`) at its JSON pointer. An entry of `chPress`, `pPress` or `pBend` becomes a way of that `ctrlType`. 

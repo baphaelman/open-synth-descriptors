@@ -10,6 +10,8 @@ device #/$defs/bank/properties/msb
 device #/$defs/bank/properties/name
 device #/$defs/bank/properties/size
 device #/$defs/capture_segment/properties/capture
+device #/$defs/cc_entry/allOf/0/then/properties/readings
+device #/$defs/cc_entry/allOf/1/if/properties/possible_meanings
 device #/$defs/cc_entry/properties/role
 device #/$defs/cc_entry/properties/scale
 device #/$defs/cc_entry/properties/section
@@ -83,6 +85,7 @@ device #/$defs/param_entry/properties/role
 device #/$defs/param_entry/properties/scale
 device #/$defs/param_entry/properties/section
 device #/$defs/param_entry/properties/values
+device #/$defs/possible_meaning/properties/values
 device #/$defs/recognised_frame_token/oneOf/2/properties/capture
 device #/$defs/reply/properties/match_args
 device #/$defs/reply/properties/match_args/items/properties/name
@@ -132,6 +135,9 @@ device #/allOf/0/if/properties/identity/properties/firmware
 device #/allOf/0/if/properties/identity/properties/firmware/properties/decode
 device #/allOf/0/then/properties/capabilities
 device #/allOf/1/then/properties/params
+device #/allOf/2/if/properties/cc_params
+device #/allOf/2/if/properties/cc_params/properties/entries
+device #/allOf/2/if/properties/cc_params/properties/entries/contains/properties/possible_meanings
 device #/if/anyOf/0/properties/cc_params
 device #/if/anyOf/0/properties/cc_params/properties/entries
 device #/if/anyOf/1/properties/params

@@ -2,12 +2,13 @@
 //! rule. A later version adds a rule at the end of [`RULES`] and touches no other.
 
 use crate::{
-    convert_from_04, convert_same, firmware_targets_of, full_value_width, kind_name, mixes, read, tighten_writings, CcEntry, Descriptor, Fault,
-    FaultKind, Kind, SchemaUrl, Version, MESSAGE_FIELDS,
+    convert_from_04, convert_same, firmware_targets_of, full_value_width, kind_name, mixes, read, read_claims, tighten_writings, CcEntry, Claims,
+    Descriptor, Fault, FaultKind, Kind, SchemaUrl, Version, MESSAGE_FIELDS,
 };
 use crate::device::{known_scale, Way, PROFILE_OF_SOURCE};
 use crate::json::Codec;
 use crate::flat::{incomplete_of, is_complete};
+use crate::grouping::group;
 use crate::providers::is_provider;
 use crate::vocabulary::{convert_license, convert_source_type, PRODUCT_SOURCE_TYPES};
 use serde_json::{Map, Value};
@@ -26,6 +27,20 @@ struct Chain {
     from: Version,
     /// The version the conversion ends in.
     target: Version,
+    /// The text given to the conversion.
+    given: String,
+}
+
+impl Chain {
+    /// Whether the claims of a text between are judged, or wait for the grouping: a device of 0.4 or
+    /// 0.5 on its way to 0.7, whose controls of one message become one control with its possible
+    /// meanings.
+    fn claims(&self, kind: Kind) -> Claims {
+        match kind == Kind::Device && self.from < Version::V0_6 && self.target >= Version::V0_7 {
+            true => Claims::Grouped,
+            false => Claims::Judged,
+        }
+    }
 }
 
 /// The rules in order, each starting where the one before ends.
@@ -38,7 +53,7 @@ const RULES: &[Rule] = &[
 /// The text of version `from` carried to `target` (later than `from`) by the rules between them.
 pub(crate) fn carry(text: &str, kind: Kind, from: Version, target: Version) -> Result<String, Fault> {
     let mut text = text.to_string();
-    let mut chain = Chain { from, target };
+    let mut chain = Chain { from, target, given: text.clone() };
     for rule in RULES.iter().filter(|r| r.from >= from && r.to <= target) {
         text = (rule.apply)(&text, kind, &mut chain)?;
     }
@@ -55,7 +70,7 @@ fn rule_0_4_to_0_5(text: &str, kind: Kind, _: &mut Chain) -> Result<String, Faul
 /// is first said by one way per kind (`mixed_controls_by_ways`); a conversion that ends in 0.6
 /// refuses it.
 fn rule_0_5_to_0_6(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, Fault> {
-    let mut v = same_form(text, kind, Version::V0_6)?;
+    let mut v = same_form(text, kind, Version::V0_6, Claims::Judged)?;
     if kind == Kind::Firmware {
         firmware_targets_of(&mut v);
     }
@@ -67,8 +82,9 @@ fn rule_0_5_to_0_6(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, 
     let out = written(v);
     // The converter writes nothing its own reader refuses (a message claimed twice, across
     // controls or ways, `spec/0.6.md` "A reader MUST refuse the later claim of a message"): the
-    // refusal is the reader's, at the same place, and no text is returned.
-    read(&out, kind).map_err(|f| at_the_control(Fault { kind: FaultKind::NotConvertible, ..f }))?;
+    // refusal is the reader's, at the same place, and no text is returned. On the way to 0.7, the
+    // claims wait for the grouping of the rule to 0.7.
+    read_claims(&out, kind, chain.claims(kind)).map_err(|f| at_the_control(Fault { kind: FaultKind::NotConvertible, ..f }))?;
     Ok(out)
 }
 
@@ -204,12 +220,13 @@ pub(crate) fn free_key(o: &Map<String, Value>, key: &str) -> String {
 /// `NotConvertible`, said of the text given ([`in_the_text_given`]). What no way of a control takes
 /// from its flat entry is kept on it ([`carry_what_no_way_holds`]).
 fn rule_0_6_to_0_7(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, Fault> {
-    let mut v = same_form(text, kind, Version::V0_7)?;
+    let claims = chain.claims(kind);
+    let mut v = same_form(text, kind, Version::V0_7, claims)?;
     if matches!(kind, Kind::Device | Kind::Profile) {
         port_names_to_rules(&mut v);
     }
     if kind == Kind::Device {
-        let controls = carry_controls(text, &mut v)?;
+        let controls = carry_controls(text, &mut v, claims)?;
         carry_what_no_way_holds(text, &controls, &mut v, chain.from);
         crate::device::move_manufacturer_id(&mut v);
         electra_to_id(&mut v);
@@ -225,6 +242,13 @@ fn rule_0_6_to_0_7(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, 
     let mut v = Value::Object(v);
     crate::device::drop_removed_in_0_7(&mut v);
     let Value::Object(mut v) = v else { unreachable!("a descriptor is a JSON object") };
+    // The place in the text given of each control of `cc_params`, once controls are grouped.
+    let mut origin = Vec::new();
+    if claims == Claims::Grouped {
+        let given: Value = serde_json::from_str(&chain.given).unwrap_or_default();
+        let given = given.pointer("/cc_params/entries").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+        origin = group(&mut v, given)?;
+    }
     if kind == Kind::Device {
         drop_lua_capability_no_field_requires(&mut v, kind);
     }
@@ -234,12 +258,26 @@ fn rule_0_6_to_0_7(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, 
         match kind {
             // A device and a profile alone move places a reader can refuse: the controls of a device
             // become ways and its credit changes key; a profile's port names become rules.
-            Kind::Device | Kind::Profile => in_the_text_given(f, chain.from, text, &out),
+            Kind::Device | Kind::Profile => at_its_origin(in_the_text_given(f, chain.from, text, &out), &origin),
             _ => f,
         }
     })?;
     Ok(out)
 }
+
+/// A fault at a control of the result, at the place the control holds in the text given (`origin`,
+/// empty when no control was grouped).
+fn at_its_origin(mut f: Fault, origin: &[usize]) -> Fault {
+    let Some(rest) = f.pointer.strip_prefix(CONTROLS) else { return f };
+    let (n, tail) = rest.split_at(rest.find('/').unwrap_or(rest.len()));
+    if let Some(given) = n.parse::<usize>().ok().and_then(|n| origin.get(n)) {
+        f.pointer = format!("{CONTROLS}{given}{tail}");
+    }
+    f
+}
+
+/// The pointer of the controls of `cc_params`.
+const CONTROLS: &str = "/cc_params/entries/";
 
 /// The credit under `old` takes the key `new`, at the same place, each source carried to 0.7. A
 /// value that is no list is renamed as it is, for the reader to judge.
@@ -481,8 +519,8 @@ pub(crate) fn drop_lua_capability_no_field_requires(v: &mut Map<String, Value>, 
 /// reader of a text of 0.6 lifts each flat entry to its ways (`flat::lift`), and the entries it holds
 /// replace those of the text, in the same order and with no control joined to another. A control
 /// that gives no message fully known is kept, with no way. Returns the controls of `cc_params` it read.
-fn carry_controls(text: &str, v: &mut Map<String, Value>) -> Result<Vec<CcEntry>, Fault> {
-    let Descriptor::Device(d) = read(text, Kind::Device)? else { return Ok(Vec::new()) };
+fn carry_controls(text: &str, v: &mut Map<String, Value>, claims: Claims) -> Result<Vec<CcEntry>, Fault> {
+    let Descriptor::Device(d) = read_claims(text, Kind::Device, claims)? else { return Ok(Vec::new()) };
     let Value::Object(written) = crate::json::Object::write(&*d) else { return Ok(Vec::new()) };
     for table in ["cc_params", "params"] {
         let entries = written.get(table).and_then(|t| t.get("entries")).cloned();
@@ -594,8 +632,8 @@ fn move_texts(v: &mut Map<String, Value>) {
 
 /// The document of `text` as it is (a repeated `capabilities` entry written once), its `$schema`
 /// naming `to`.
-fn same_form(text: &str, kind: Kind, to: Version) -> Result<Map<String, Value>, Fault> {
-    let d = read(text, kind)?;
+fn same_form(text: &str, kind: Kind, to: Version, claims: Claims) -> Result<Map<String, Value>, Fault> {
+    let d = read_claims(text, kind, claims)?;
     let kept = convert_same(text, &d)?;
     let Ok(Value::Object(mut v)) = serde_json::from_str::<Value>(&kept) else { unreachable!("a descriptor is a JSON object") };
     v.insert("$schema".into(), SchemaUrl(kind_name(kind)).write(&to).unwrap_or_default());

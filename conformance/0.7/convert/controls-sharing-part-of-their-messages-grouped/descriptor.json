@@ -1,0 +1,25 @@
+{
+  "$schema": "https://w3id.org/osd/0.5/device.schema.json",
+  "device": {
+    "name": "T",
+    "osc_prefix": "/t"
+  },
+  "cc_params": {
+    "channel": 0,
+    "entries": [
+      {
+        "osc": "/a",
+        "_name": "A",
+        "cc": 53,
+        "nrpn_msb": 1,
+        "nrpn_lsb": 60
+      },
+      {
+        "osc": "/b",
+        "_name": "B",
+        "nrpn_msb": 1,
+        "nrpn_lsb": 60
+      }
+    ]
+  }
+}

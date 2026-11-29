@@ -1,8 +1,53 @@
 {
-  "_about": "A control that mixes a CC and an NRPN claims both messages: a later control that gives its CC on the same channel is refused at that later control, and no text is returned.",
+  "_about": "A control that mixes a CC and an NRPN and a later control on its CC, on the same channel with nothing to separate them, become one control with its possible meanings: it has the CC both claim, and the first meaning writes all its own ways.",
   "convert": "device",
-  "fault": {
-    "kind": "NotConvertible",
-    "pointer": "/cc_params/entries/1"
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "cc_params": {
+      "channel": 0,
+      "entries": [
+        {
+          "osc": "/cc/74",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                74
+              ]
+            }
+          ],
+          "possible_meanings": [
+            {
+              "title": "/a",
+              "_osc": "/a",
+              "ways": [
+                {
+                  "ctrlType": "cc",
+                  "ctrlIndex": [
+                    74
+                  ]
+                },
+                {
+                  "ctrlType": "nrpn",
+                  "ctrlIndex": [
+                    1,
+                    8
+                  ],
+                  "value_bits": 14
+                }
+              ]
+            },
+            {
+              "title": "/b",
+              "_osc": "/b"
+            }
+          ]
+        }
+      ]
+    }
   }
 }

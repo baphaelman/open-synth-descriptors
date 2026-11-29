@@ -1,0 +1,9 @@
+{
+  "_about": "A named value of a meaning lies in the reference scale of the entry.",
+  "read": "device",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/0/possible_meanings/0/values/0/value"
+  }
+}

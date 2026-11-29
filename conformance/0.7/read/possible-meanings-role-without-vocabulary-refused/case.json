@@ -1,0 +1,9 @@
+{
+  "_about": "A role of a meaning requires `role_vocabulary`, even as the only role of the descriptor.",
+  "read": "device",
+  "schema_pointer": "",
+  "fault": {
+    "kind": "Missing",
+    "pointer": "/role_vocabulary"
+  }
+}

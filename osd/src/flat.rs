@@ -11,7 +11,7 @@ use crate::device::{CcEntry, Direction, SYSEX_NUMBERS};
 use crate::json::{int, obj, object, list, Dict, Object, Opt, Pair, INTEGER, ADDRESS, STRING};
 use crate::json::{closed, matching, words, At, Text};
 use crate::role::Role;
-use crate::{Fault, FaultKind, Version};
+use crate::{Claims, Fault, FaultKind, Version};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -218,7 +218,7 @@ fn check_precision(schema: Option<Version>, cc: &[FlatCcEntry], params: &[FlatPa
 /// The ways of a control (0.6): `also` is not a field before 0.6; from 0.6 each way of `also` gives
 /// one message kind, and a message (kind, channel, numbers) is claimed once, across the ways of a
 /// control as across controls; the fault is at the later place and names the earlier.
-fn check_ways(schema: Option<Version>, channel: Option<u8>, cc: &[FlatCcEntry]) -> Result<(), Fault> {
+fn check_ways(schema: Option<Version>, channel: Option<u8>, cc: &[FlatCcEntry], judged: Claims) -> Result<(), Fault> {
     let v06 = schema >= Some(Version::V0_6);
     let mut claimed: BTreeMap<Claim, String> = BTreeMap::new();
     for (n, e) in cc.iter().enumerate() {
@@ -241,7 +241,7 @@ fn check_ways(schema: Option<Version>, channel: Option<u8>, cc: &[FlatCcEntry]) 
                 return Err(Fault { kind: FaultKind::BadValue, file: None, pointer, rule: rule.into() });
             }
             check_value_bits(w, &pointer)?;
-            for claim in claims(w, channel) {
+            for claim in claims(w, channel).into_iter().filter(|_| judged == Claims::Judged) {
                 if let Some(first) = claimed.get(&claim) {
                     let rule = format!("the message is already claimed at {first}: one control is reached by it");
                     return Err(Fault { kind: FaultKind::BadValue, file: None, pointer, rule });
@@ -311,7 +311,7 @@ impl FlatFields {
 /// an entry back as given: per entry of `cc_params`, its fields; an entry of `params` needs none, its
 /// way saying all its numbers.
 #[allow(clippy::type_complexity)]
-pub(crate) fn lift(o: &Map<String, Value>, schema: Option<Version>, at: &At) -> Result<(Map<String, Value>, Vec<Option<Box<FlatFields>>>), Fault> {
+pub(crate) fn lift(o: &Map<String, Value>, schema: Option<Version>, at: &At, claims: Claims) -> Result<(Map<String, Value>, Vec<Option<Box<FlatFields>>>), Fault> {
     fn entries<'a>(o: &'a Map<String, Value>, table: &str) -> Option<&'a Vec<Value>> {
         o.get(table)?.get("entries")?.as_array()
     }
@@ -332,7 +332,7 @@ pub(crate) fn lift(o: &Map<String, Value>, schema: Option<Version>, at: &At) -> 
     let channel = o.get("cc_params").and_then(|c| c.get("channel")).and_then(Value::as_i64).and_then(|c| u8::try_from(c).ok()).filter(|c| *c < 16);
     check_defaults(schema, &cc, &params)?;
     check_precision(schema, &cc, &params)?;
-    check_ways(schema, channel, &cc)?;
+    check_ways(schema, channel, &cc, claims)?;
     let mut out = o.clone();
     let raw = |table: &str, n: usize| entries(o, table).and_then(|l| l.get(n)).and_then(|e| e.get("values")).cloned();
     let written = |mut e: Map<String, Value>, values: Option<Value>| {

@@ -168,7 +168,8 @@ fn the_commands_after_the_controls_that_overflow_are_named_in_the_losses() {
 #[test]
 fn what_the_preset_cannot_carry_is_in_the_losses_by_its_json_pointer() {
     let way = |n: u64| json!([{"ctrlType": "cc", "ctrlIndex": [n], "value_bits": 7}]);
-    let entries = json!([{"osc": "/a", "title": "A", "ways": way(1), "polarity": "bipolar"}, {"osc": "/b", "title": "B", "ways": way(2)}]);
+    let entries = json!([{"osc": "/a", "title": "A", "channel": 0, "ways": way(1), "polarity": "bipolar"},
+        {"osc": "/b", "title": "B", "channel": 0, "ways": way(2)}]);
     let (_, lost) = exported(&device6(entries));
     let loss = lost.iter().find(|l| l.place == "/cc_params/entries/0/polarity").unwrap_or_else(|| panic!("{lost:?}"));
     assert!(!loss.reason.is_empty());

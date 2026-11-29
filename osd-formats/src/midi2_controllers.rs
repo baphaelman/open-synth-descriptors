@@ -3,7 +3,7 @@
 //! property of the controller object (tables 6 and 12) is in docs/midi2-controllers.md.
 
 use crate::importer::check_source;
-use crate::{Contract, Fault, FaultKind, Loss, Translated};
+use crate::{lose_possible_meanings, Contract, Fault, FaultKind, Loss, Translated};
 use osd::{Descriptor, Device, Resolved, Source};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -569,7 +569,8 @@ impl Maps {
 }
 
 fn export_entry(e: &Map<String, Value>, entry: &osd::CcEntry, ptr: &str, block_channel: Option<i64>, role_path: Option<&str>, maps: &mut Maps, losses: &mut Vec<Loss>) -> Option<Value> {
-    for key in e.keys().filter(|k| !CC_CARRIED.contains(&k.as_str())) {
+    // Its possible meanings are named lost by the loss every export makes of them.
+    for key in e.keys().filter(|k| !CC_CARRIED.contains(&k.as_str()) && *k != "possible_meanings") {
         loss(losses, format!("{ptr}/{}", segment(key)), "the Property Exchange controller resources have no property for it");
     }
     let num = |k: &str| e.get(k).and_then(Value::as_i64);
@@ -608,7 +609,10 @@ fn export_entry(e: &Map<String, Value>, entry: &osd::CcEntry, ptr: &str, block_c
     let osc = e.get("osc").and_then(Value::as_str).unwrap_or("");
     let section = e.get("section").and_then(Value::as_str);
     let slash_section = section.filter(|s| s.starts_with('/'));
-    let param_path = role_path.or(if role_path.is_none() { slash_section } else { None });
+    // A control with possible meanings has no `paramPath`: a path drawn from one meaning, or from its
+    // section, would assert what the control does.
+    let grouped = entry.possible_meanings.is_some();
+    let param_path = role_path.or(slash_section.filter(|_| !grouped));
     let title = match e.get("title").and_then(Value::as_str) {
         Some(t) => t.to_string(),
         None => param_path.map_or_else(|| osc.to_string(), str::to_string),
@@ -694,6 +698,8 @@ fn export_entry(e: &Map<String, Value>, entry: &osd::CcEntry, ptr: &str, block_c
             loss(losses, format!("{ptr}/section"), "the control has a role: its paramPath says the role, the section has no property");
         } else if slash_section.is_none() {
             loss(losses, format!("{ptr}/section"), "a free section is not a path: it is never written as a paramPath");
+        } else if grouped {
+            loss(losses, format!("{ptr}/section"), "the control has possible meanings: it has no paramPath, and the section has no property");
         }
     }
     match e.get("expects").and_then(Value::as_str) {
@@ -759,6 +765,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
             let ptr = format!("/cc_params/entries/{n}");
             let role = role_paths.iter().find(|(p, _)| *p == format!("{ptr}/role")).map(|(_, r)| r.as_str());
             let Some(typed) = d.cc_params.as_ref().and_then(|c| c.entries.get(n)) else { continue };
+            lose_possible_meanings(typed, n, &mut losses);
             if let Some(v) = export_entry(e, typed, &ptr, block_channel, role, &mut maps, &mut losses) {
                 list.push(v);
             }

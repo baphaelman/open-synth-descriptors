@@ -21,7 +21,7 @@ const BASE_DATE: &str = "2025-06-07";
 fn controllers() -> String {
     csv(&[
         row(&[("manufacturer", "Lofty"), ("device", "Trundler"), ("section", "Filter"), ("parameter_name", "Resonance"), ("cc_msb", "74")]),
-        row(&[("manufacturer", "Lofty"), ("device", "Trundler"), ("section", "Filter"), ("parameter_name", "Nothing")]),
+        row(&[("manufacturer", "Lofty"), ("device", "Trundler"), ("section", "Filter"), ("notes", "Nothing")]),
     ])
 }
 

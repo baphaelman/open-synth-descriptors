@@ -1,6 +1,6 @@
 //! What the `source` of a reading names (`spec/0.7.md`, 5.3.4 and 23.43): which sources judge it
-//! in a file read alone and in a resolution, the same rule in proposals 0006 and 0022, and the
-//! conformance cases that hold it.
+//! in a file read alone and in a resolution, the same rule in proposals 0006 and 0022, that a
+//! `source` is never empty (5.3.4, 5.3.6), and the conformance cases that hold it.
 
 use crate::common;
 
@@ -192,11 +192,219 @@ fn the_cases_line_of_the_readings_names_the_cases_of_the_source_of_a_reading() {
 }
 
 #[test]
-fn the_version_of_the_suite_that_holds_these_cases_is_at_least_1_18() {
+fn the_version_of_the_suite_that_holds_these_cases_is_at_least_1_21() {
     let version = text_of("conformance/VERSION");
     let mut parts = version.trim().split('.').map(|p| p.parse::<u32>().unwrap());
     let found = (parts.next().unwrap(), parts.next().unwrap());
-    assert!(found >= (1, 18), "{version}");
+    assert!(found >= (1, 21), "{version}");
+}
+
+// ---- 5.3.4 and 5.3.6: a `source` is never empty ----
+
+/// A reading of `source`.
+fn reading_of(source: &str) -> Value {
+    json!({"state": "valid", "firmware": "1", "source": source})
+}
+
+/// The kinds of reading, by the list that holds the entry of the reading.
+const KINDS: [&str; 3] = ["commands", "cc_params", "params"];
+
+/// The keys of a file that writes in the list of `kind` the entries `(address, number, readings)`;
+/// a `params` table of a file without `midi_of` (`end`) has the three keys of its shape.
+fn entries(kind: &str, end: bool, list: &[(&str, u8, Option<Value>)]) -> Value {
+    let list: Vec<Value> = list
+        .iter()
+        .map(|(osc, number, readings)| {
+            let mut entry = json!({"osc": osc});
+            match kind {
+                "cc_params" => entry["ways"] = json!([{"ctrlType": "cc", "ctrlIndex": [number]}]),
+                "params" => entry["ways"] = json!([{"ctrlType": "sysex", "id": number}]),
+                _ => {}
+            }
+            if let Some(r) = readings {
+                entry["readings"] = r.clone();
+            }
+            entry
+        })
+        .collect();
+    match kind {
+        "commands" => json!({"commands": list}),
+        "params" if end => json!({"params": {"get_frame": [240, 247], "set_frame": [240, 247], "value_type": "u7", "entries": list}}),
+        _ => json!({kind: {"entries": list}}),
+    }
+}
+
+/// The pointer of the `source` of reading `reading` of entry `entry` of the list of `kind`.
+fn source_pointer(kind: &str, entry: usize, reading: usize) -> String {
+    let list = if kind == "commands" { "/commands".to_string() } else { format!("/{kind}/entries") };
+    format!("{list}/{entry}/readings/{reading}/source")
+}
+
+fn midi_of(target: &str, mut keys: Value) -> Value {
+    keys["midi_of"] = json!(target);
+    keys
+}
+
+#[track_caller]
+fn read_refuses_at(text: &str, pointer: &str) {
+    let fault = osd::read(text, osd::Kind::Device).expect_err(&format!("refused at {pointer}: {text}"));
+    assert_eq!((fault.kind, fault.pointer.as_str()), (osd::FaultKind::BadValue, pointer), "{fault}");
+}
+
+#[test]
+fn a_midi_of_file_read_alone_is_refused_for_an_empty_source_of_a_reading_at_that_source() {
+    for kind in KINDS {
+        let own = entries(kind, false, &[("/dump", 74, Some(json!([reading_of("")])))]);
+        read_refuses_at(&device(midi_of("acme/b", own)), &source_pointer(kind, 0, 0));
+    }
+}
+
+#[test]
+fn a_midi_of_file_read_alone_is_refused_at_the_empty_source_among_other_entries_and_readings() {
+    for kind in KINDS {
+        let readings = json!([reading_of("elsewhere"), reading_of("")]);
+        let own = entries(kind, false, &[("/first", 1, None), ("/dump", 74, Some(readings))]);
+        let mut file = midi_of("acme/b", own);
+        file["sources"] = json!([{"type": "vendor-doc", "id": "mine"}]);
+        read_refuses_at(&device(file), &source_pointer(kind, 1, 1));
+    }
+}
+
+#[test]
+fn a_midi_of_file_read_alone_keeps_a_source_that_is_not_empty_and_names_no_id_of_its_lists() {
+    for kind in KINDS {
+        for source in [" ", "elsewhere"] {
+            let own = entries(kind, false, &[("/dump", 74, Some(json!([reading_of(source)])))]);
+            let text = device(midi_of("acme/b", own));
+            osd::read(&text, osd::Kind::Device).unwrap_or_else(|f| panic!("{f}\n{text}"));
+        }
+    }
+}
+
+#[test]
+fn a_file_without_midi_of_is_refused_for_an_empty_source_of_a_reading_at_that_source() {
+    for kind in KINDS {
+        let own = entries(kind, true, &[("/dump", 74, Some(json!([reading_of("")])))]);
+        read_refuses_at(&device(own), &source_pointer(kind, 0, 0));
+    }
+}
+
+/// Resolves `acme/a` of the chain A → B → C and expects the refusal of the `source` of the first
+/// entry of `writer`, in that file.
+#[track_caller]
+fn resolution_refuses_in(writer: &str, kind: &str, a: Value, b: Value, c: Value) {
+    let files: BTreeMap<String, String> = [
+        ("acme/a".to_string(), device(midi_of("acme/b", a))),
+        ("acme/b".to_string(), device(midi_of("acme/c", b))),
+        ("acme/c".to_string(), device(c)),
+    ]
+    .into();
+    let pointer = source_pointer(kind, 0, 0);
+    let fault = osd::resolve("acme/a", &files).expect_err(&format!("{writer} {kind}: {files:?}"));
+    assert_eq!(
+        (fault.kind, fault.file.as_deref(), fault.pointer.as_str()),
+        (osd::FaultKind::BadValue, Some(writer), pointer.as_str()),
+        "{kind}: {fault}"
+    );
+}
+
+#[test]
+fn a_resolution_refuses_an_empty_source_the_join_keeps_in_the_file_asked_for_at_its_pointer_in_that_file() {
+    for kind in KINDS {
+        let a = entries(kind, false, &[("/dump", 74, Some(json!([reading_of("")])))]);
+        let c = entries(kind, true, &[("/c", 1, None)]);
+        resolution_refuses_in("acme/a", kind, a, json!({}), c);
+    }
+}
+
+#[test]
+fn a_resolution_refuses_an_empty_source_the_join_keeps_from_a_target_in_that_target_at_its_pointer_there() {
+    for kind in KINDS {
+        let b = entries(kind, false, &[("/dump", 74, Some(json!([reading_of("")])))]);
+        let c = entries(kind, true, &[("/c", 1, None)]);
+        resolution_refuses_in("acme/b", kind, json!({}), b, c);
+    }
+}
+
+#[test]
+fn a_resolution_refuses_an_empty_source_of_a_target_even_when_the_join_discards_the_reading() {
+    for kind in KINDS {
+        let a = entries(kind, false, &[("/dump", 74, None)]);
+        let b = entries(kind, false, &[("/dump", 74, Some(json!([reading_of("")])))]);
+        let c = entries(kind, true, &[("/c", 1, None)]);
+        resolution_refuses_in("acme/b", kind, a, b, c);
+    }
+}
+
+#[test]
+fn a_resolution_refuses_an_empty_source_in_the_end_of_a_chain_kept_or_discarded() {
+    for kind in KINDS {
+        let c = entries(kind, true, &[("/dump", 74, Some(json!([reading_of("")])))]);
+        resolution_refuses_in("acme/c", kind, json!({}), json!({}), c.clone());
+        let replacing = entries(kind, false, &[("/dump", 74, None)]);
+        resolution_refuses_in("acme/c", kind, json!({}), replacing, c);
+    }
+}
+
+// ---- the text of an empty `source` ----
+
+#[test]
+fn the_text_of_the_readings_of_commands_and_of_controls_refuses_an_empty_source_in_the_file_that_writes_it() {
+    for heading in ["### 5.3.4 ", "### 5.3.6 "] {
+        let section = section("spec/0.7.md", heading);
+        one_paragraph_says(
+            &section,
+            &["MUST", "`source`", "never empty", "`BadValue`", "file", "writes", "pointer", "23.33", "`midi_of`", "kept", "discard"],
+        );
+    }
+}
+
+#[test]
+fn the_text_bounds_what_it_leaves_to_the_resolution_of_a_midi_of_file_to_a_source_that_is_not_empty() {
+    let section = readings_section();
+    for words in [["MUST NOT refuse", "`midi_of`"], ["joined device", "`BadValue`"], ["discards", "not judged"]] {
+        let found: Vec<&String> = section.iter().filter(|l| !l.starts_with("Cases:") && words.iter().all(|w| l.contains(w))).collect();
+        assert!(!found.is_empty(), "no paragraph says {words:?}");
+        // The paragraph that says a `source` is never empty states the bound itself.
+        for paragraph in found.into_iter().filter(|l| !l.contains("never empty")) {
+            assert!(
+                paragraph.contains("non-empty") || paragraph.contains("not empty"),
+                "nothing bounds {words:?} to a `source` that is not empty: {paragraph}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_proposal_of_the_readings_refuses_an_empty_source_in_the_file_that_writes_it() {
+    let lines = section(
+        "spec/proposals/0006-a-command-carries-its-readings-each-with-its-state-and-its-firmware.md",
+        "### How a reading names its firmware and its source",
+    );
+    one_paragraph_says(
+        &lines,
+        &["`source`", "never empty", "`BadValue`", "file", "writes", "pointer", "`midi_of`", "discard"],
+    );
+}
+
+const EMPTY_SOURCE_CASES: [&str; 4] = [
+    "0.7/read/midi-of-file-alone-reading-source-empty-refused",
+    "0.7/read/midi-of-file-alone-control-reading-source-empty-refused",
+    "0.7/resolve/midi-of-chain-discarded-reading-source-empty-refused",
+    "0.7/resolve/midi-of-chain-kept-reading-source-empty-refused",
+];
+
+#[test]
+fn the_cases_lines_of_the_readings_name_the_cases_of_an_empty_source() {
+    let lines: Vec<String> = ["### 5.3.4 ", "### 5.3.6 "]
+        .iter()
+        .flat_map(|h| section("spec/0.7.md", h))
+        .filter(|l| l.starts_with("Cases:"))
+        .collect();
+    for case in EMPTY_SOURCE_CASES {
+        assert!(common::repo().join("conformance").join(case).join("case.json").is_file(), "{case}");
+        assert!(lines.iter().any(|l| l.contains(&format!("`{case}`"))), "no Cases line of 5.3.4 or 5.3.6 names {case}");
+    }
 }
 
 // ---- the proposals say the same rule ----
@@ -242,4 +450,64 @@ fn the_draft_of_the_origin_of_a_role_judges_its_source_by_the_same_rule() {
 fn the_draft_of_the_origin_of_a_role_leaves_no_open_point_on_a_midi_of_file_read_alone() {
     let open = section("spec/proposals/0022-a-role-says-where-it-comes-from-and-whether-it-is-confirmed.md", "### Open points").join("\n");
     assert!(!open.contains("`midi_of` file read alone"), "the point the text of 0.7 settles is still open:\n{open}");
+}
+
+// ---- the draft of the origin of a role bounds what it leaves to the resolution ----
+
+const ROLE_DRAFT: &str = "spec/proposals/0022-a-role-says-where-it-comes-from-and-whether-it-is-confirmed.md";
+
+/// The paragraph bounds the `source` it speaks of to one that is not empty.
+fn bounds_to_non_empty(paragraph: &str) -> bool {
+    paragraph.contains("non-empty") || paragraph.contains("not empty")
+}
+
+#[test]
+fn the_draft_of_the_origin_of_a_role_says_a_resolution_refuses_a_non_empty_source_of_a_midi_of_file_in_the_file_asked_for() {
+    let lines = section(ROLE_DRAFT, "### What the `source` of a role names");
+    let words = ["`midi_of`", "resol", "`source`", "`id`", "refuse", "`BadValue`", "file asked for", "pointer", "joined device"];
+    assert!(
+        lines.iter().any(|l| bounds_to_non_empty(l) && words.iter().all(|w| l.contains(w))),
+        "no paragraph says of a non-empty `source` {words:?}:\n{}",
+        lines.join("\n")
+    );
+}
+
+#[test]
+fn the_draft_of_the_origin_of_a_role_bounds_to_a_non_empty_source_what_a_midi_of_file_read_alone_is_not_refused_for() {
+    let lines = section(ROLE_DRAFT, "### What the `source` of a role names");
+    let found: Vec<&String> = lines.iter().filter(|l| l.contains("MUST NOT refuse") && l.contains("`midi_of`")).collect();
+    assert!(!found.is_empty(), "no paragraph says what a `midi_of` file read alone is not refused for:\n{}", lines.join("\n"));
+    for paragraph in found {
+        assert!(bounds_to_non_empty(paragraph), "nothing bounds it to a `source` that is not empty: {paragraph}");
+    }
+}
+
+/// The rows of the table of the refusals of the draft whose fault holds `fault`.
+fn refusal_rows(fault: &str) -> Vec<String> {
+    section(ROLE_DRAFT, "### What a reader refuses")
+        .into_iter()
+        .filter(|l| l.starts_with('|') && l.split('|').nth(1).is_some_and(|cell| cell.contains(fault)))
+        .collect()
+}
+
+#[test]
+fn the_draft_of_the_origin_of_a_role_refuses_a_source_that_names_no_id_only_when_non_empty_and_not_in_a_midi_of_file_read_alone() {
+    let rows = refusal_rows("names no `id`");
+    assert_eq!(rows.len(), 1, "one row for a `source` that names no `id`: {rows:?}");
+    let row = &rows[0];
+    assert!(bounds_to_non_empty(row), "the row is not bounded to a `source` that is not empty: {row}");
+    for word in ["`midi_of`", "read alone", "resolution", "`R/source`", "`BadValue`"] {
+        assert!(row.contains(word), "the row does not say {word}: {row}");
+    }
+}
+
+#[test]
+fn the_draft_of_the_origin_of_a_role_refuses_an_empty_or_non_string_source_by_the_schema_and_the_reader() {
+    let rows = refusal_rows("empty or no string");
+    assert_eq!(rows.len(), 1, "one row for an empty or non-string `source`: {rows:?}");
+    let row = &rows[0];
+    for word in ["`source`", "`R/source`", "`BadValue`", "the schema and the reader"] {
+        assert!(row.contains(word), "the row does not say {word}: {row}");
+    }
+    assert!(!row.contains("`midi_of`"), "an empty `source` is refused in a `midi_of` file too: {row}");
 }

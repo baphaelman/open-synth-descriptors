@@ -25,11 +25,11 @@ pub(crate) fn credit_text(sources: &[Source]) -> String {
     sources.iter().map(source_text).collect::<Vec<_>>().join("; ")
 }
 
-/// The keys of a source that no text carries: its firmware, commit, import date, notes and
+/// The keys of a source that no text carries: its id, firmware, commit, import date, notes and
 /// the keys of its own.
 pub(crate) fn uncarried_source_fields(s: &Source) -> Vec<String> {
     let mut out = Vec::new();
-    for (name, present) in [("firmware", s.firmware.is_some()), ("commit", s.commit.is_some()), ("imported_at", s.imported_at.is_some()), ("notes", s.notes.is_some())] {
+    for (name, present) in [("id", s.id.is_some()), ("firmware", s.firmware.is_some()), ("commit", s.commit.is_some()), ("imported_at", s.imported_at.is_some()), ("notes", s.notes.is_some())] {
         if present {
             out.push(name.to_string());
         }

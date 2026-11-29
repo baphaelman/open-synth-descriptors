@@ -303,8 +303,8 @@ fn a_minimum_above_its_maximum_is_refused_at_its_line() {
 }
 
 #[test]
-fn a_row_with_neither_cc_nor_nrpn_is_no_control_and_is_in_the_losses_with_its_line() {
-    let none = row(&[("section", "Misc"), ("parameter_name", "Sysex only"), ("notes", "SysEx only")]);
+fn a_row_without_a_name_cc_or_nrpn_is_no_control_and_is_in_the_losses_with_its_line() {
+    let none = row(&[("section", "Misc"), ("notes", "SysEx only")]);
     let t = ok(&csv(&[glide(), none]));
     assert_eq!(entries(&t.value).len(), 1);
     let lost: Vec<_> = t.lost.iter().filter(|l| l.place == "line 3").collect();
@@ -418,7 +418,7 @@ fn a_device_or_manufacturer_that_changes_between_rows_is_a_loss_at_its_cell() {
 #[test]
 fn the_losses_come_in_the_order_of_the_source_and_are_the_same_on_each_import() {
     let a = row(&[("cc_msb", "1"), ("cc_min_value", "0"), ("cc_max_value", "10"), ("cc_default_value", "11")]);
-    let none = row(&[("parameter_name", "Nothing")]);
+    let none = row(&[("notes", "Nothing")]);
     let b = row(&[("cc_msb", "2"), ("cc_min_value", "0"), ("cc_max_value", "10"), ("cc_default_value", "12"), ("orientation", "weird")]);
     let text = csv(&[a, none, b]);
     let first = ok(&text);

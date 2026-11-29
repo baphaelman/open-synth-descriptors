@@ -1,0 +1,8 @@
+{
+  "_about": "The entry has no role beside the list.",
+  "read": "device",
+  "fault": {
+    "kind": "UnknownField",
+    "pointer": "/cc_params/entries/0/role"
+  }
+}

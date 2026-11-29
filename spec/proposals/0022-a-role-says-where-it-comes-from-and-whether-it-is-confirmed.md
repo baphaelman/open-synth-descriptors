@@ -66,9 +66,9 @@ A role that a resolution takes from the target of a `midi_of` keeps the keys wri
 The `source` of a role is judged as the `source` of a reading (section 5.3.4 of 0.7):
 
 - in a resolution, for a file without `midi_of`, the end of a `midi_of` chain included, it is first an `id` of the `sources` or `midi_of_sources` of that file itself, whether the join keeps the role or discards it, and a refusal is in that file;
-- in a resolution, for a file with `midi_of`, it is an `id` of the `sources` or `midi_of_sources` written in the file asked for and its `midi_of` targets, without the sources the resolution adds from profiles; such a role that the joined device does not keep is not judged;
+- in a resolution, for a file with `midi_of`, a non-empty `source` is an `id` of the `sources` or `midi_of_sources` written in the file asked for and its `midi_of` targets, without the sources the resolution adds from profiles; a resolving reader MUST refuse a non-empty `source` of a role the joined device keeps that names none of them, as `BadValue`, in the file asked for, at the pointer of that `source` in the joined device; such a role that the joined device does not keep is not judged on a non-empty `source`;
 - in a file without `midi_of` read without being resolved, it is an `id` of an entry of its `sources` or `midi_of_sources`, an entry that carries `profile` included;
-- in a `midi_of` file read alone, it is not judged: a reader MUST NOT refuse the file for it, and the resolution judges it.
+- in a `midi_of` file read alone, a non-empty `source` is not judged: a reader MUST NOT refuse the file for it, and the resolution judges it.
 
 ### A role carries no firmware
 
@@ -168,7 +168,7 @@ The use of the word is this. A publisher who has no better role keeps the contra
 | an `origin` that is neither a word of the list nor of the form of an extension (`"Rule"`, `"guess"`, a value that is no string) | `R/origin` | `BadValue` | the schema and the reader |
 | a `state` outside the three words | `R/state` | `BadValue` | the schema and the reader |
 | a `source` that is empty or no string | `R/source` | `BadValue` | the schema and the reader |
-| a `source` that names no `id` of the set it is judged in | `R/source` | `BadValue` | the reader |
+| a non-empty `source` that names no `id` of the set it is judged in (not in a `midi_of` file read alone, which the resolution judges) | `R/source` | `BadValue` | the reader |
 | `origin`, `state` or `source` in a role of a descriptor of 0.6 or 0.7 | `R/origin`, `R/state`, `R/source` | `UnknownField` | the schema of that version and the reader |
 | the same keys in a descriptor of 0.4 or 0.5, which has no role | `R` | `UnknownField` | the schema of that version and the reader |
 

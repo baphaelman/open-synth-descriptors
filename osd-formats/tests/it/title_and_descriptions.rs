@@ -176,7 +176,11 @@ fn an_oscquery_export_names_the_texts_of_a_control_in_the_losses() {
         let place = format!("/cc_params/entries/0/{field}");
         assert!(places.contains(&place.as_str()), "{place} {places:?}");
     }
-    assert!(!places.iter().any(|p| p.starts_with("/cc_params/entries/1/")), "{places:?}");
+    // The entry without texts loses only the fields of its first way, which are not texts.
+    assert!(
+        !places.iter().any(|p| p.starts_with("/cc_params/entries/1/") && !p.starts_with("/cc_params/entries/1/ways/0/")),
+        "{places:?}"
+    );
 }
 
 #[test]

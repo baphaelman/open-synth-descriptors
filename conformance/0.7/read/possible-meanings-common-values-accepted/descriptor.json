@@ -1,0 +1,36 @@
+{
+  "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+  "device": {
+    "name": "T",
+    "osc_prefix": "/t"
+  },
+  "cc_params": {
+    "entries": [
+      {
+        "osc": "/cc/100",
+        "ways": [
+          {
+            "ctrlType": "cc",
+            "ctrlIndex": [
+              100
+            ]
+          }
+        ],
+        "possible_meanings": [
+          {
+            "title": "Filter release"
+          },
+          {
+            "title": "Amplifier attack"
+          }
+        ],
+        "values": [
+          {
+            "value": 0,
+            "title": "Off"
+          }
+        ]
+      }
+    ]
+  }
+}

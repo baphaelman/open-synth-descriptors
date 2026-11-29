@@ -1,6 +1,6 @@
 //! A control with no message (an entry whose `ways` is empty) in the exports: the CSV writes its
-//! row without a CC or an NRPN, OSCQuery writes its node with the entry's `range`, and each names
-//! in the losses what it cannot carry of it.
+//! row without a CC or an NRPN number, with its range, OSCQuery writes its node with the entry's
+//! `range`, and each names in the losses what it cannot carry of it.
 
 use crate::common::oscquery::{exported, node_at};
 use crate::common::{device_from, parse, resolved, source, HEADER};
@@ -37,9 +37,8 @@ fn places_of(lost: &[Loss], entry: &str) -> Vec<String> {
     places
 }
 
-fn sorted(entry: &str, fields: &[&str]) -> Vec<String> {
+fn fields_at(entry: &str, fields: &[&str]) -> Vec<String> {
     let mut places: Vec<String> = fields.iter().map(|f| format!("{entry}/{f}")).collect();
-    places.push(entry.to_string());
     places.sort();
     places
 }
@@ -47,13 +46,13 @@ fn sorted(entry: &str, fields: &[&str]) -> Vec<String> {
 // ---- the CSV
 
 #[test]
-fn the_csv_writes_the_row_of_a_control_without_a_way_with_no_cc_and_no_nrpn() {
+fn the_csv_writes_the_row_of_a_control_without_a_way_with_no_cc_and_no_nrpn_number() {
     let t = export(&device(json!({"cc_params": controls()})), Format::MidiCsv).unwrap();
     let records = parse(&t.value);
     assert_eq!(records.len(), 4, "{}", t.value);
     for (record, name) in [(&records[1], "Bank"), (&records[2], "Bare")] {
         for (column, cell) in HEADER.iter().zip(record) {
-            if column.starts_with("cc_") || column.starts_with("nrpn_") {
+            if ["cc_msb", "cc_lsb", "nrpn_msb", "nrpn_lsb"].contains(column) {
                 assert_eq!(cell, "", "{name}: {column}");
             }
             if *column == "parameter_name" {
@@ -64,31 +63,36 @@ fn the_csv_writes_the_row_of_a_control_without_a_way_with_no_cc_and_no_nrpn() {
 }
 
 #[test]
-fn the_csv_names_in_the_losses_the_control_without_a_way_and_each_field_it_holds() {
+fn the_csv_names_in_the_losses_each_field_a_control_without_a_way_holds_and_it_cannot_write() {
     let lost = export(&device(json!({"cc_params": controls()})), Format::MidiCsv).unwrap().lost;
     let bank = "/cc_params/entries/0";
-    assert_eq!(places_of(&lost, bank), sorted(bank, &["nrpn_lsb_range", "range", "recognize", "scale", "transmit"]), "{lost:?}");
-    assert_eq!(places_of(&lost, "/cc_params/entries/1"), ["/cc_params/entries/1"], "{lost:?}");
+    assert_eq!(places_of(&lost, bank), fields_at(bank, &["nrpn_lsb_range", "recognize", "scale", "transmit"]), "{lost:?}");
+    assert!(places_of(&lost, "/cc_params/entries/1").is_empty(), "{lost:?}");
     assert!(places_of(&lost, "/cc_params/entries/2").is_empty(), "{lost:?}");
     assert!(lost.iter().all(|l| !l.reason.is_empty()));
 }
 
 #[test]
 fn the_csv_names_only_the_fields_a_control_without_a_way_holds() {
-    let entries = json!({"entries": [{"osc": "/a", "ways": [], "range": [0, 3]}, {"osc": "/b", "ways": [], "recognize": "both"}]});
+    let entries = json!({"entries": [
+        {"osc": "/a", "title": "A", "ways": [], "range": [0, 3]},
+        {"osc": "/b", "title": "B", "ways": [], "recognize": "both"},
+    ]});
     let lost = export(&device(json!({"cc_params": entries})), Format::MidiCsv).unwrap().lost;
-    for (n, field) in [(0, "range"), (1, "recognize")] {
+    for (n, fields) in [(0, vec![]), (1, vec!["recognize"])] {
         let at = format!("/cc_params/entries/{n}");
-        assert_eq!(places_of(&lost, &at), sorted(&at, &[field]), "{lost:?}");
+        assert_eq!(places_of(&lost, &at), fields_at(&at, &fields), "{lost:?}");
     }
 }
 
 #[test]
-fn an_import_of_the_csv_drops_the_row_of_a_control_without_a_way() {
+fn an_import_of_the_csv_keeps_the_row_of_a_control_without_a_way() {
     let text = export(&device(json!({"cc_params": controls()})), Format::MidiCsv).unwrap().value;
     let t = import(&text, Format::MidiCsv, &source()).unwrap();
     let titles: Vec<Option<String>> = t.value.cc_params.iter().flat_map(|c| &c.entries).map(|e| e.title.clone()).collect();
-    assert_eq!(titles, [Some("Cutoff".to_string())]);
+    assert_eq!(titles, ["Bank", "Bare", "Cutoff"].map(|t| Some(t.to_string())));
+    let ways: Vec<usize> = t.value.cc_params.iter().flat_map(|c| &c.entries).map(|e| e.ways().len()).collect();
+    assert_eq!(ways, [0, 0, 1]);
 }
 
 // ---- OSCQuery

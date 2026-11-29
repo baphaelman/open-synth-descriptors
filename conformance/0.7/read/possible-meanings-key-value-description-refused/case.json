@@ -1,0 +1,9 @@
+{
+  "_about": "A meaning defines no key `value_description`.",
+  "read": "device",
+  "schema_pointer": "/cc_params/entries/0/possible_meanings/1",
+  "fault": {
+    "kind": "UnknownField",
+    "pointer": "/cc_params/entries/0/possible_meanings/1/value_description"
+  }
+}

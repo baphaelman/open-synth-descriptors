@@ -126,6 +126,12 @@ fn the_line_of_type_says_the_impulse_tag_is_read_as_a_command_and_not_kept() {
 }
 
 #[test]
+fn the_page_names_the_attributes_a_method_left_out_for_a_tag_has_in_the_losses() {
+    says("What the import reads", &["not imported", "`FULL_PATH`", "`ACCESS`", "`TYPE`", "`RANGE`", "`EXTENDED_TYPE`"]);
+    says("What the import reads", &["`FULL_PATH`", "`CONTENTS`"]);
+}
+
+#[test]
 fn the_checker_accepts_a_namespace_of_the_proposal_and_refuses_each_kind_of_break() {
     let ok = namespace(vec![("a", method("/synth/a", "if", &[Some((0, 1)), None]))]);
     assert_eq!(violations(&ok.to_string()), Vec::<String>::new());

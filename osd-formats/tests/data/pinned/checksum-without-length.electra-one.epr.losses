@@ -1,3 +1,5 @@
+/cc_params/entries/0/channel	the preset writes each control on the channel of a device: the import adds it
+/cc_params/entries/1/channel	the preset writes each control on the channel of a device: the import adds it
 /commands/0	the parameter number a source keeps for this command (parameter_numbers) is not written in the preset
 /commands/0/osc	the preset has no field for an address: the import builds it from the group and the name
 /commands/0/id	the preset has no field for it

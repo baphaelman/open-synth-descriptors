@@ -1,0 +1,9 @@
+{
+  "_about": "`possible_meanings` is a key of an entry of `cc_params` alone.",
+  "read": "device",
+  "schema_pointer": "/params/entries/0",
+  "fault": {
+    "kind": "UnknownField",
+    "pointer": "/params/entries/0/possible_meanings"
+  }
+}

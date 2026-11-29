@@ -1,0 +1,8 @@
+{
+  "_about": "An empty `source` of a reading of a command is refused as BadValue at `source` in a `midi_of` file read alone: the form of the field judges it, whatever the ids of the lists.",
+  "read": "device",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/commands/0/readings/0/source"
+  }
+}

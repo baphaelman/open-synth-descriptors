@@ -1,0 +1,9 @@
+{
+  "_about": "A message the ways of a meaning reach is claimed: a later control on it is refused.",
+  "read": "device",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/1/ways/0"
+  }
+}

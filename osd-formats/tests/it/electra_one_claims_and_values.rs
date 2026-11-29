@@ -92,18 +92,6 @@ fn an_nrpn_and_an_rpn_of_one_number_and_a_cc_are_three_messages_each_claimed_onc
 }
 
 #[test]
-fn the_device_of_a_message_in_the_preset_does_not_tell_two_messages_apart_and_no_channel_is_written() {
-    let mut other_device = cc7(74);
-    other_device["deviceId"] = json!(2);
-    let mut p = preset_of(vec![cc7(74), other_device]);
-    p["devices"] = json!([{"id": 1, "name": "One", "port": 1, "channel": 1}, {"id": 2, "name": "Two", "port": 1, "channel": 2}]);
-    let (d, lost) = imported(&p);
-    assert_eq!(titles_of(&d), ["C0"]);
-    assert_eq!(claim_places(&lost), ["/controls/1/values/0/message"]);
-    assert!(d["cc_params"].get("channel").is_none() && d["cc_params"]["entries"][0].get("channel").is_none(), "{d}");
-}
-
-#[test]
 fn a_control_left_out_claims_nothing() {
     // The 14-bit CC is left out for its first number: its second stays free.
     let (d, lost) = imported(&preset_of(vec![cc7(5), cc14(5), cc7(37)]));

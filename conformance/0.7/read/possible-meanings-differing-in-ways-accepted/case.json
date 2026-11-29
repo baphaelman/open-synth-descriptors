@@ -1,0 +1,56 @@
+{
+  "_about": "A meaning may write its own ways when they differ: the message the control and its meaning share is claimed once, and so is a number a 14-bit way of a meaning shares with the way of the control.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/cc/7",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                7
+              ]
+            }
+          ],
+          "possible_meanings": [
+            {
+              "title": "Filter release",
+              "ways": [
+                {
+                  "ctrlType": "cc",
+                  "ctrlIndex": [
+                    7,
+                    39
+                  ],
+                  "value_bits": 14,
+                  "range": [
+                    0,
+                    16383
+                  ]
+                },
+                {
+                  "ctrlType": "nrpn",
+                  "ctrlIndex": [
+                    1,
+                    60
+                  ],
+                  "value_bits": 14
+                }
+              ]
+            },
+            {
+              "title": "Amplifier attack"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

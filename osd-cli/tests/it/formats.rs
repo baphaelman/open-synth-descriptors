@@ -6,12 +6,13 @@ use serde_json::Value;
 
 const HEADER: &str = "manufacturer,device,section,parameter_name,parameter_description,cc_msb,cc_lsb,cc_min_value,cc_max_value,cc_default_value,nrpn_msb,nrpn_lsb,nrpn_min_value,nrpn_max_value,nrpn_default_value,orientation,notes,usage";
 
-/// A CSV with a CC row (whose default is out of its range, so it stays a loss), a row with neither, and an NRPN row.
+/// A CSV with a CC row (whose default is out of its range, so it stays a loss), a row with neither a
+/// name nor a message, and an NRPN row.
 fn sample() -> String {
     format!(
         "{HEADER}\n\
          Lofty,Trundler,Oscillators,Glide switch,Enables glide,65,,0,127,200,,,,,,0-based,a note,0-63: Off\n\
-         Lofty,Trundler,Misc,Sysex only,,,,,,,,,,,,,,\n\
+         Lofty,Trundler,Misc,,,,,,,,,,,,,,,\n\
          Lofty,Trundler,Filter,Resonance,,,,,,,1,2,0,16383,,,,\n"
     )
 }
@@ -51,6 +52,20 @@ fn import_prints_the_descriptor_read_strictly_with_the_source_given_in_the_optio
     assert_eq!(source["license"], "CC-BY-SA-4.0");
     assert!(source["type"].is_string());
     assert_eq!(doc["cc_params"]["entries"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn import_prints_a_named_row_without_a_message_as_a_control_with_an_empty_ways_and_no_loss() {
+    let (_dir, file) = with_csv(&format!("{HEADER}\nLofty,Trundler,Misc,Sysex only,,,,,,,,,,,,,,\n"));
+    let run = osd(&import_args(&file, &[]));
+    assert_eq!(run.code, 0, "{:?}", run.stderr);
+    // The reader warns of a control without a way; the import names no loss of the file.
+    assert!(run.stderr.lines().all(|l| l.contains("warning at")), "{:?}", run.stderr);
+    let doc: Value = serde_json::from_str(&run.stdout).unwrap();
+    let entries = doc["cc_params"]["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1, "{doc}");
+    assert_eq!(entries[0]["title"], "Sysex only");
+    assert_eq!(entries[0]["ways"], serde_json::json!([]));
 }
 
 #[test]
