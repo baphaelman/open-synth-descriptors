@@ -254,36 +254,41 @@ fn check_ways(schema: Option<Version>, channel: Option<u8>, cc: &[FlatCcEntry], 
 }
 
 /// What the ways of a flat entry of `cc_params` do not say of its message fields, as the text gave
-/// them: the fields of a message not fully known (which has no way), a block or a range no way
-/// carries, and an entry whose ways are all those of `also`.
+/// them: the fields of a message not fully known (which has no way), a `cc_lsb` that is its `cc`, a
+/// block or a range no way carries, and an entry whose ways are all those of `also`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlatFields {
     /// No way is written on the entry itself, though it has an `also`.
     none_on_entry: bool,
     /// The fields of the entry.
     entry: Map<String, Value>,
-    /// The elements of `also` with no way, each with its place in the list.
+    /// The elements of `also` whose ways do not say all they give, each with its place in the list.
     also: Vec<(usize, Map<String, Value>)>,
 }
 
 impl CcEntry {
     /// The places, relative to the entry, of the flat message fields of a text before 0.7 that none
     /// of the ways says: the number given of each message not fully known (`nrpn_msb`, `cc_lsb`,
-    /// `also/0/rpn_lsb`), the flat fields first, then the `nrpn_lsb_range` of the entry when no way
-    /// takes it. Empty for an entry of 0.7, and for one whose ways say all its messages. What reads
-    /// the ways alone, an exporter for one, names these as what it does not carry.
+    /// `also/0/rpn_lsb`) and each `cc_lsb` that is its `cc`, the flat fields first, then the
+    /// `value_bits`, the `range` and the `nrpn_lsb_range` of the entry that no way takes (a
+    /// `range` that an entry with no way keeps is said by the entry), then, for each element of
+    /// `also` not fully known, its numbers, its `value_bits` and its `range`. Empty for an entry of
+    /// 0.7, and for one whose ways say all its message fields. What reads the ways alone, an exporter
+    /// for one, names these as what it does not carry.
     pub fn fields_no_way_says(&self) -> Vec<String> {
         let Some(held) = &self.flat else { return Vec::new() };
-        let numbers = |e: &Map<String, Value>| -> Vec<String> {
+        let unsaid = |e: &Map<String, Value>| -> Vec<String> {
             let incomplete = messages_of(e).into_iter().filter_map(Result::err);
-            incomplete.flat_map(|m| m.into_iter().map(|(k, _)| k).filter(|k| k != "value_bits" && k != "range")).collect()
+            incomplete.flat_map(|m| m.into_iter().map(|(k, _)| k)).collect()
         };
-        let mut places = numbers(&held.entry);
-        if held.entry.contains_key("nrpn_lsb_range") {
-            places.push("nrpn_lsb_range".to_string());
-        }
+        // `held.entry` holds the fields of the entry that the ways do not write back: the width and
+        // the ranges among them are said once, whether or not a message of theirs is held too.
+        let shared = ["value_bits", "range", "nrpn_lsb_range"];
+        let mut places = unsaid(&held.entry);
+        places.retain(|k| !shared.contains(&k.as_str()));
+        places.extend(shared.iter().filter(|k| held.entry.contains_key(**k)).map(|k| (*k).to_string()));
         for (n, element) in &held.also {
-            places.extend(numbers(element).into_iter().map(|k| format!("also/{n}/{k}")));
+            places.extend(unsaid(element).into_iter().map(|k| format!("also/{n}/{k}")));
         }
         places
     }
@@ -412,12 +417,18 @@ fn number(e: &Map<String, Value>, key: &str) -> Option<i64> {
     e.get(key).and_then(Value::as_i64)
 }
 
+/// The number `e` gives both as its `cc` and as its `cc_lsb`: one message, the CC of that number.
+fn repeated_cc(e: &Map<String, Value>) -> Option<i64> {
+    number(e, "cc").filter(|cc| number(e, "cc_lsb") == Some(*cc))
+}
+
 /// The messages of the flat fields of `e`, one per message kind they name, in the order CC, NRPN,
 /// RPN: one at most from 0.6, where an entry or a way of `also` mixes no kinds. `Ok` is the way
 /// (without direction) of a message fully known: a `cc`, or both numbers of an NRPN or an RPN.
 /// A message not fully known (an NRPN or an RPN given by one number, a `cc_lsb` without its `cc`)
 /// has no way (`spec/0.7.md`, what the converter writes): `Err` holds the numbers it gives, with
-/// the `value_bits` and the `range` of `e`.
+/// the `value_bits` and the `range` of `e`. A `cc_lsb` that is its `cc` gives both: the way of the CC,
+/// of 7 bits, then in `Err` the repeated `cc_lsb` alone.
 fn messages_of(e: &Map<String, Value>) -> Vec<Result<Map<String, Value>, Map<String, Value>>> {
     let mut messages = Vec::new();
     for (kind, first, second) in [("cc", "cc", "cc_lsb"), ("nrpn", "nrpn_msb", "nrpn_lsb"), ("rpn", "rpn_msb", "rpn_lsb")] {
@@ -425,7 +436,9 @@ fn messages_of(e: &Map<String, Value>) -> Vec<Result<Map<String, Value>, Map<Str
         if msb.is_none() && lsb.is_none() {
             continue;
         }
+        let repeated = repeated_cc(e).filter(|_| kind == "cc");
         let index = match (msb, lsb) {
+            _ if repeated.is_some() => repeated.into_iter().collect(),
             (Some(m), Some(l)) => vec![m, l],
             (Some(m), None) if kind == "cc" => vec![m],
             _ => {
@@ -451,6 +464,9 @@ fn messages_of(e: &Map<String, Value>) -> Vec<Result<Map<String, Value>, Map<Str
             w.insert("nrpn_lsb_range".into(), r.clone());
         }
         messages.push(Ok(w));
+        if let Some(n) = repeated {
+            messages.push(Err(Map::from_iter([("cc_lsb".to_string(), Value::from(n))])));
+        }
     }
     messages
 }
@@ -461,10 +477,11 @@ pub(crate) fn is_complete(e: &Map<String, Value>, keys: [&str; 2]) -> bool {
     e.contains_key(keys[0]) && (keys[0] == "cc" || e.contains_key(keys[1]))
 }
 
-/// The messages not fully known of the flat entry `e` of 0.6, in the order written, the flat fields
-/// then `also`, as the note `_incomplete` keeps them: the flat message with the numbers it gives,
-/// its `value_bits` and, when the entry keeps a way (`way_kept`), its `range`, which else stays on
-/// the entry; an element of `also` whole.
+/// What no way of the flat entry `e` of 0.6 says of its messages, in the order written, the flat
+/// fields then `also`, as the note `_incomplete` keeps it: of a message not fully known, the flat one
+/// with the numbers it gives, its `value_bits` and, when the entry keeps a way (`way_kept`), its
+/// `range`, which else stays on the entry, and an element of `also` whole; of a `cc_lsb` that is its
+/// `cc`, that number alone.
 pub(crate) fn incomplete_of(e: &Map<String, Value>, way_kept: bool) -> Vec<Map<String, Value>> {
     let flat = messages_of(e).into_iter().filter_map(Result::err).map(|mut m| {
         if !way_kept {
@@ -473,7 +490,12 @@ pub(crate) fn incomplete_of(e: &Map<String, Value>, way_kept: bool) -> Vec<Map<S
         m
     });
     let also = e.get("also").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object);
-    flat.chain(also.filter(|a| messages_of(a).iter().any(Result::is_err)).cloned()).collect()
+    let elements = also.flat_map(|a| {
+        let unsaid = messages_of(a).into_iter().filter_map(Result::err);
+        // An element with a way keeps on it its `range` and its notes.
+        unsaid.map(|m| if repeated_cc(a).is_some() { m } else { a.clone() })
+    });
+    flat.chain(elements).collect()
 }
 
 /// The highest value a way of the 0.7 form can carry: its `range`, else what its width implies.
@@ -673,7 +695,13 @@ fn flat_cc(mut e: Map<String, Value>, schema: Option<Version>, kept: Option<&Fla
     let mut also: Vec<Value> = in_also.iter().map(|w| Value::Object(flat_way(w, false))).collect();
     if let Some(held) = kept {
         for (n, element) in &held.also {
-            also.insert((*n).min(also.len()), Value::Object(element.clone()));
+            let element_given = Value::Object(element.clone());
+            // An element with a way is already written from it, at its place: the text's replaces it.
+            let has_way = messages_of(element).iter().any(Result::is_ok);
+            match also.get_mut(*n).filter(|_| has_way) {
+                Some(written) => *written = element_given,
+                None => also.insert((*n).min(also.len()), element_given),
+            }
         }
     }
     if !also.is_empty() {

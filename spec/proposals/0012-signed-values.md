@@ -165,6 +165,39 @@ The transpose goes from −24 to 24 and travels shifted by 64.
 
 The value −5 gives `F0 7D 10 08 3B F7`.
 
+### With the osc way, if proposal 0018 is accepted too
+
+This part holds only if [proposal 0018](0018-a-native-osc-address-as-a-way.md) is accepted.
+
+- A free argument of an osc way of a command that names an `s7` or `s14` argument of the command agrees with `int32`, as `u7`, `u14`, `s32`, `int` and `enum` do in "The names of a command" of 0018.
+- An `s7` or `s14` argument agrees with `int32` and with no other type: a free argument of another `type` is refused as one that does not agree.
+- The `int32` carries the value of the argument, with its sign.
+- The two's complement, the two bytes of an `s14` and the shift by `add` hold for the elements of a frame only.
+- The `int32` does not widen the values of the argument: they stay those of its type, −64 to 63 for `s7` and −8192 to 8191 for `s14`, bounded by its `range` when it writes one.
+- So without a `range`, −100 is not a value of an `s7` argument. This draft does not define what a tool does with a value outside those of the argument.
+
+Cases of form, on "Orbe". Each line gives a command of a descriptor of 0.8 that is otherwise valid.
+
+| Command | A reader |
+|---|---|
+| `{"osc": "/detune", "args": [{"name": "detune", "type": "s14"}], "ways": [{"ctrlType": "osc", "path": "/detune", "args": [{"type": "int32", "name": "detune"}]}]}` | admitted |
+| `{"osc": "/transpose", "args": [{"name": "steps", "type": "s7"}], "ways": [{"ctrlType": "osc", "path": "/transpose", "args": [{"type": "int32", "name": "steps"}]}]}` | admitted |
+| the command `/detune` above, its argument in the way `{"type": "float32", "name": "detune"}` | refused: `BadValue` at `/commands/0/ways/0/args/0` |
+| the command `/transpose` above, its argument in the way `{"type": "float32", "name": "steps"}` | refused: `BadValue` at `/commands/0/ways/0/args/0` |
+
+The command `/transpose` of the example, its frame shifted by `add: 64`, may carry this osc way too:
+
+```json
+{
+  "osc": "/transpose",
+  "args": [{ "name": "steps", "type": "s7", "range": [-24, 24] }],
+  "frame": [240, 125, 16, 8, { "arg": "steps", "add": 64 }, 247],
+  "ways": [{ "ctrlType": "osc", "path": "/transpose", "args": [{ "type": "int32", "name": "steps" }] }]
+}
+```
+
+The value −5 gives `F0 7D 10 08 3B F7` by the frame, and an `int32` of −5 by the osc way.
+
 ### What a reader and a converter do
 
 A reader checks the types against the schema and the refusals above, and gives the signed values as written. A tool that sends the message codes them as the tables say. No script and no `lua` capability is needed for these codings.

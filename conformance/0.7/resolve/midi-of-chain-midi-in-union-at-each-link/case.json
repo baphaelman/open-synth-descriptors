@@ -1,0 +1,5 @@
+{
+  "_about": "On a chain the union is made at each link, from the end of the chain toward the file asked for.",
+  "resolve": "acme/a",
+  "result": {"$schema": "https://w3id.org/osd/0.7/device.schema.json", "device": {"name": "Synth", "osc_prefix": "/synth"}, "cc_params": {"entries": [{"osc": "/x", "ways": [{"ctrlType": "cc", "ctrlIndex": [1]}]}]}, "midi_of": "acme/b", "midi_in": ["cc", "note_on", "pitchbend", "program_change", "aftertouch"]}
+}

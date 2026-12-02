@@ -1,0 +1,5 @@
+{
+  "_about": "A midi_in of a 0.7 file joins the types of the addresses of a 0.4 target converted to 0.7.",
+  "resolve": "acme/a",
+  "result": {"$schema": "https://w3id.org/osd/0.7/device.schema.json", "device": {"name": "Synth", "osc_prefix": "/synth"}, "midi_of": "acme/b", "midi_in": ["note_on", "cc", "pitchbend"]}
+}

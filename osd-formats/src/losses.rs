@@ -14,16 +14,28 @@ pub(crate) fn segment(key: &str) -> String {
 }
 
 /// Whether `pointer` is `block` or lies under it.
-fn under(pointer: &str, block: &str) -> bool {
+pub(crate) fn under(pointer: &str, block: &str) -> bool {
     pointer.strip_prefix(block).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
-/// The JSON of a device in 0.7, the version the import returns, for a device before 0.7: it is
-/// converted by the chain of `osd`, and one the chain refuses is written in the form of 0.7 as it
-/// is typed.
-fn converted(device: &Device) -> Value {
-    let converted = crate::base::in_0_7(device.clone()).unwrap_or_else(|_| Device { schema: Some(Version::V0_7), ..device.clone() });
-    written_once(converted)
+/// The JSON of a device in the form it is typed, that of 0.7, whatever its version: its fields
+/// stand at the pointers of 0.7.
+pub(crate) fn typed(device: &Device) -> Value {
+    written_once(Device { schema: Some(Version::V0_7), ..device.clone() })
+}
+
+/// Names in `losses`, each at its pointer and with the reason `why`, every field of the object at
+/// `at` of `device`, the JSON of [`typed`], but those an export carries. A field already named by the
+/// last losses of that object is not named again. An object the device does not hold loses nothing.
+pub(crate) fn lose_all_but(device: &Value, at: &str, carried: &[&str], why: &str, losses: &mut Vec<Loss>) {
+    let Some(object) = device.pointer(at).and_then(Value::as_object) else { return };
+    let named = losses.len() - losses.iter().rev().take_while(|l| under(&l.place, at)).count();
+    for key in object.keys().filter(|k| !carried.contains(&k.as_str())) {
+        let place = format!("{at}/{}", segment(key));
+        if !losses[named..].iter().any(|l| l.place == place) {
+            losses.push(Loss { place, reason: why.to_string() });
+        }
+    }
 }
 
 /// Where what the writer wrote of a control comes back: its index in the descriptor given and in
@@ -73,8 +85,13 @@ fn written_once(device: Device) -> Value {
 /// those it holds, and nothing under it is ranked.
 fn position(given: &Value, place: &str) -> Vec<usize> {
     let (mut at, mut ranks) = (Some(given), Vec::new());
-    for part in place.split('/').skip(1) {
-        let key = part.replace("~1", "/").replace("~0", "~");
+    for (depth, part) in place.split('/').skip(1).enumerate() {
+        let mut key = part.replace("~1", "/").replace("~0", "~");
+        // A device before 0.7 writes the product bytes, named as 0.7 names them, under
+        // `device.device_id`: they stand there.
+        if depth == 1 && key == "sysex_product_id" && place.starts_with("/device/") && at.is_some_and(|o| o.get(&key).is_none()) {
+            key = "device_id".to_string();
+        }
         match at {
             Some(Value::Object(o)) => {
                 ranks.push(o.keys().position(|k| *k == key).unwrap_or(o.len()));
@@ -135,7 +152,8 @@ fn differences<'a>(given: Option<&'a Value>, back: Option<&'a Value>, at: String
 /// a device of 0.7 or later.
 pub(crate) fn name_what_does_not_come_back(device: &Device, back: Option<Device>, became: &Became, losses: &mut Vec<Loss>, why: fn(&str, bool) -> String) -> Option<Value> {
     let as_it_is = device.schema >= Some(Version::V0_7);
-    let given = if as_it_is { written(device) } else { converted(device) };
+    // A device before 0.7 that reaches an export is one the chain of `osd` refuses.
+    let given = if as_it_is { written(device) } else { typed(device) };
     let mut back = back.map_or(Value::Null, written_once);
     // The ways first, while each control is where the import put it.
     for c in &became.controls {

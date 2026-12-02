@@ -160,7 +160,7 @@ fn parse(args: &[String], takes_kind: bool, takes_output: bool, takes_source: bo
             "--source-author" if takes_source => o.source_author = Some(it.next().ok_or("`--source-author` needs a name")?.clone()),
             "--source-provider" if takes_source => o.source_provider = Some(it.next().ok_or("`--source-provider` needs an identifier")?.clone()),
             "--into" if takes_into => o.into = Some(it.next().ok_or("`--into` needs a descriptor")?.clone()),
-            "--license" if takes_source => o.license = Some(it.next().ok_or("`--license` needs an SPDX id")?.clone()),
+            "--license" if takes_source => o.license = Some(it.next().ok_or("`--license` needs an SPDX licence expression, `public-domain`, `NOASSERTION` or `NONE`")?.clone()),
             s if s.starts_with('-') && s.len() > 1 => return Err(format!("unknown option `{s}`")),
             _ => o.positional.push(a.clone()),
         }
@@ -188,7 +188,7 @@ fn fault_line(file: &str, f: &osd::Fault) -> String {
 fn warn(asked: &str, descriptor: &osd::Descriptor) {
     for w in osd::warnings(descriptor) {
         let said = match w.kind {
-            osd::WarningKind::PartialControl => "the control gives no message: it is to be completed".to_string(),
+            osd::WarningKind::PartialControl => "the control gives no message fully known: it is to be completed".to_string(),
             osd::WarningKind::UnknownProvider(id) => format!("the provider {id} is not in the table of providers of {}", osd::PROVIDERS_VERSION),
             osd::WarningKind::UncreditedSource => "the source is kept as a note and not carried as credit".to_string(),
             osd::WarningKind::UnconfirmedPlace => "the sound transfer places this control at places that differ: to be confirmed".to_string(),

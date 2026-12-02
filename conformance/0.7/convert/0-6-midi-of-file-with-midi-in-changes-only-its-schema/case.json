@@ -1,0 +1,5 @@
+{
+  "_about": "A 0.6 file with midi_of and midi_in, converted alone, changes only its `$schema`; 0.6 refuses it at resolution, the converted text resolves with the union (resolve/midi-of-0-6-midi-in-converted-to-0-7).",
+  "convert": "device",
+  "result": {"$schema": "https://w3id.org/osd/0.7/device.schema.json", "device": {"name": "Synth", "osc_prefix": "/synth"}, "midi_of": "acme/b", "midi_in": ["pitchbend", "cc"]}
+}

@@ -1,0 +1,8 @@
+{
+  "_about": "An element of `category` that is not a text is refused at its place.",
+  "read": "sound",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/category/1"
+  }
+}

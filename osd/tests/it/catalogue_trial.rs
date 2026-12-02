@@ -369,7 +369,7 @@ fn a_text_moved_to_a_field_that_is_not_its_own_is_named() {
 
 #[test]
 fn a_converted_text_the_reader_refuses_is_named_at_its_pointer() {
-    assert_named(Check::Refusal, "/device/revision", |d| d["device"]["revision"] = json!("1"));
+    assert_named(Check::Refusal, "/device/transport/rate_limit_hz", |d| d["device"]["transport"] = json!({"kind": "midi", "rate_limit_hz": 1}));
 }
 
 #[test]

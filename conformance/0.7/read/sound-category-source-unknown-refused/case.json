@@ -1,0 +1,9 @@
+{
+  "_about": "A `category_source` that is the `id` of no source of the sound is refused.",
+  "read": "sound",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/category_source"
+  }
+}

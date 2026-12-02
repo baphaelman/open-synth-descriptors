@@ -322,11 +322,23 @@ fn an_exact_duplicate_in_a_group_is_refused_at_the_later_control_naming_the_earl
 }
 
 #[test]
-fn a_control_whose_cc_lsb_is_its_cc_stays_refused() {
-    for version in FLAT {
-        let doc = device(version, &[json!({"osc": "/a", "cc": 7, "cc_lsb": 7})]);
-        assert!(osd::convert_to(&doc.to_string(), Kind::Device, Version::V0_7).is_err(), "{doc}");
+fn a_control_whose_cc_lsb_is_its_cc_claims_that_number_once_and_groups_with_its_note_kept() {
+    let pair = json!({"osc": "/a", "cc": 7, "cc_lsb": 7});
+    let alone = json!({"osc": "/b", "cc": 7});
+    for (entries, noted) in [([pair.clone(), alone.clone()], 0), ([alone, pair.clone()], 1)] {
+        let out = grouped(&entries);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert_eq!(out[0]["ways"], json!([cc(7)]), "{}", out[0]);
+        assert_eq!(out[0].get("_incomplete"), None, "{}", out[0]);
+        let list = meanings(&out[0]);
+        assert_eq!(list[noted]["_incomplete"], json!([{"cc_lsb": 7}]), "{}", out[0]);
+        assert_eq!(list[1 - noted].get("_incomplete"), None, "{}", out[0]);
     }
+    let both = grouped(&[pair.clone(), json!({"osc": "/b", "cc": 7, "cc_lsb": 7})]);
+    assert_eq!(both.len(), 1, "{both:?}");
+    assert_eq!(both[0]["_incomplete"], json!([{"cc_lsb": 7}]), "{}", both[0]);
+    let apart = grouped(&[pair, json!({"osc": "/b", "cc": 7, "channel": 1})]);
+    assert_eq!(apart.len(), 2, "{apart:?}");
 }
 
 #[test]

@@ -737,8 +737,6 @@ fn lost_on_entry(entry: &Value, out: &Value, elsewhere: &[&str], lost: &mut Vec<
     for (key, value) in entry.as_object().unwrap() {
         let kept = match key.as_str() {
             k if elsewhere.contains(&k) => true,
-            // 0.7 removes it.
-            "transform_reverse" => true,
             "orientation" => out["polarity"] == if value == "centered" { "bipolar" } else { "unipolar" },
             "values" => {
                 let list: Vec<Value> = value.as_object().unwrap().iter().map(|(t, v)| json!({"value": v, "title": t})).collect();

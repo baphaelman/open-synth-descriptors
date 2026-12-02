@@ -1,0 +1,39 @@
+{
+  "_about": "`device.sysex_product_id`, the bytes that name the product in the SysEx header, is written back as it is; `identity.device_id` and the frame element `device_id` stay the unit number, and a note `_device_id` stays.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t",
+      "sysex_product_id": [
+        117
+      ],
+      "_device_id": "a note"
+    },
+    "identity": {
+      "manufacturerId": [
+        66
+      ],
+      "device_id": {
+        "default": 0,
+        "min": 0,
+        "max": 15
+      }
+    },
+    "commands": [
+      {
+        "osc": "/dump",
+        "frame": [
+          240,
+          66,
+          {
+            "device_id": true
+          },
+          117,
+          247
+        ]
+      }
+    ]
+  }
+}

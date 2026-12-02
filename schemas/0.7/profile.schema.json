@@ -16,12 +16,15 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {
+      "description": "The address of the 0.7 schema of the kind maker profile that the descriptor names, https://w3id.org/osd/0.7/profile.schema.json (5.4).",
       "const": "https://w3id.org/osd/0.7/profile.schema.json"
     },
     "identity": {
+      "description": "What the devices of a maker or of a family share of how they are recognised, extended by each device (5.2).",
       "$ref": "device.schema.json#/$defs/identity"
     },
     "programs": {
+      "description": "What the devices of a maker or of a family share of their program scheme, extended by each device (5.2).",
       "$ref": "device.schema.json#/properties/programs"
     },
     "sources": {

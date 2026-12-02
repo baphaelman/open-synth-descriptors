@@ -29,7 +29,6 @@
         "osc": "/dump",
         "readings": [
           {
-            "state": "valid",
             "firmware": "1.2",
             "source": "from-profile"
           }
@@ -42,7 +41,6 @@
           "osc": "/cutoff",
           "readings": [
             {
-              "state": "valid",
               "firmware": "1.2",
               "source": "manual"
             }

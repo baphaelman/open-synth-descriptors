@@ -22,7 +22,6 @@
         ],
         "readings": [
           {
-            "state": "valid",
             "firmware": "1.2",
             "range": [
               0,

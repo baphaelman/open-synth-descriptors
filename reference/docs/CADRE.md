@@ -25,7 +25,7 @@
 
 ## Refuses
 
-- **R9** Writing or correcting a description: a description lives in the schema, and a schema that lacks one is corrected by a patch version of the format.
+- **R9** Writing or correcting a description: a description lives in the schema; a published version that lacks one is corrected by a patch version of the format, a candidate version in its own schemas.
 - **R10** Stating a rule the schema does not state: what a field means beyond its description is in the text of the version.
 - **R11** A page that is committed: the pages are built. Only the list of the properties without description is committed, as a generated file.
 

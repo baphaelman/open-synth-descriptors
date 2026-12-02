@@ -284,3 +284,42 @@ pub fn changed(format: Format, edits: &[(&str, Value)]) -> osd::Device {
     }
     super::device_from(&doc.to_string())
 }
+
+// ---- the blocks and the sources of the cases of an export's losses --------------------------
+
+/// The blocks of a device that names its contexts, its sound transfers and its resources.
+pub const BLOCKS: [&str; 3] = ["contexts", "sound_transfers", "resources"];
+
+/// A value of one of the `BLOCKS`.
+pub fn block_of(name: &str) -> Value {
+    match name {
+        "contexts" => json!({"part": {"values": [{"id": "a"}, {"id": "b"}]}, "mode": {"values": [{"id": "m"}]}}),
+        "sound_transfers" => super::knobkraft::base()["sound_transfers"].clone(),
+        "resources" => json!([{"resource": "patch", "canSet": "none", "export": "sysex"}, {"resource": "ChannelList", "canSet": "full", "export": "midnam"}]),
+        other => panic!("{other}"),
+    }
+}
+
+/// The names of the properties of the object at a pointer of the device schema.
+pub fn properties(schema: &Value, pointer: &str) -> Vec<String> {
+    let o = schema.pointer(pointer).and_then(Value::as_object).unwrap_or_else(|| panic!("no {pointer} in the device schema"));
+    o.keys().cloned().collect()
+}
+
+/// The value a case gives a property of a source of the list.
+pub fn source_value(list: &str, property: &str) -> Value {
+    match property {
+        "id" => json!(format!("{list}-1")),
+        "type" => json!("vendor-doc"),
+        "provider" => json!("pencilresearch"),
+        "url" => json!("https://example.org/d"),
+        "firmware" => json!("1.0"),
+        "author" => json!("Dee"),
+        "attribution" => json!("Thanks"),
+        "license" => json!("CC0-1.0"),
+        "commit" => json!("abc"),
+        "profile" => json!("acme"),
+        "notes" => json!("n"),
+        other => panic!("the case fills no value for the property `{other}` of a source"),
+    }
+}

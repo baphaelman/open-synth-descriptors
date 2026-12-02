@@ -149,7 +149,8 @@ fn a_device_with_more_controls_than_a_preset_holds_exports_the_first_432_and_nam
 
 #[test]
 fn a_control_that_repeats_the_message_of_an_earlier_one_is_named_since_the_import_does_not_give_it_back() {
-    let entries = json!([cc_entry("/a", None, 20), cc_entry("/b", None, 20), cc_entry("/c", None, 21)]);
+    // Two controls equal in every key: the chain of `osd` refuses to make one of them.
+    let entries = json!([cc_entry("/a", None, 20), cc_entry("/a", None, 20), cc_entry("/c", None, 21)]);
     let (_, lost) = exported(&device(entries, json!([])));
     assert!(lost.iter().any(|l| l.place == "/cc_params/entries/1" && !l.reason.is_empty()), "{lost:?}");
     assert!(lost.iter().all(|l| l.place != "/cc_params/entries/0" && l.place != "/cc_params/entries/2"), "{lost:?}");
@@ -157,7 +158,8 @@ fn a_control_that_repeats_the_message_of_an_earlier_one_is_named_since_the_impor
 
 #[test]
 fn the_commands_after_the_controls_that_overflow_are_named_in_the_losses() {
-    let entries: Vec<Value> = (0..431).map(|n| cc_entry(&format!("/c{n}"), None, n % 128)).collect();
+    // One message each: the conversion makes one control of those of one message.
+    let entries: Vec<Value> = (0..431).map(|n| json!({"osc": format!("/c{n}"), "nrpn_msb": n / 128, "nrpn_lsb": n % 128})).collect();
     let commands = json!([{"osc": "/one", "frame": [240, 247]}, {"osc": "/two", "frame": [240, 1, 247]}]);
     let (p, lost) = exported(&device(json!(entries), commands));
     assert_eq!(p["controls"].as_array().unwrap().len(), 432);

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://w3id.org/osd/0.6/device.schema.json",
+  "device": {
+    "name": "T",
+    "osc_prefix": "/t"
+  },
+  "sysex": {
+    "header": [
+      240,
+      67
+    ],
+    "footer": [
+      247
+    ]
+  }
+}

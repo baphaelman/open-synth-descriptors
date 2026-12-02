@@ -1,0 +1,36 @@
+{
+  "$schema": "https://w3id.org/osd/0.7/sound.schema.json",
+  "name": "Warm pad",
+  "kind": "sound",
+  "device": {
+    "descriptor": "korg/minilogue",
+    "vendor": "KORG",
+    "model": "minilogue"
+  },
+  "content": {
+    "settings": {
+      "/amp/attack": [
+        90
+      ]
+    }
+  },
+  "category": [
+    "Pad"
+  ],
+  "category_source": "guess",
+  "made_on": {
+    "stock": {
+      "firmware": "acme/stock",
+      "version": "1.0"
+    },
+    "modules": [],
+    "sources": [
+      {
+        "type": "inferred",
+        "id": "guess",
+        "provider": "electra-one",
+        "notes": "Read from the name of the sound: a name holding \"pad\" is a Pad."
+      }
+    ]
+  }
+}

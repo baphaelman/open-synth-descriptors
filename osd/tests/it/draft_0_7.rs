@@ -46,6 +46,13 @@ fn as_07(text: &str, kind: Kind) -> String {
     osd::convert_to(text, kind, Version::V0_7).unwrap_or_else(|f| panic!("{kind:?}: {f}"))
 }
 
+/// The category of a sound as the converter writes it for 0.7: a list of the one it had.
+fn with_category_list(want: &mut Value, kind: Kind) {
+    if kind == Kind::Sound {
+        want["category"] = json!([want["category"].as_str().expect("the sound example has a category")]);
+    }
+}
+
 /// A 0.6 document as the converter writes it for 0.7 where the controls are concerned: the `cc`
 /// and the `range` of an entry of `cc_params` are one way, the `id` of an entry of `params` too.
 fn with_ways(want: &mut Value) {
@@ -117,7 +124,7 @@ fn the_kind_a_0_7_address_declares_is_found() {
 }
 
 #[test]
-fn converting_a_0_6_text_to_0_7_changes_its_schema_its_sources_and_its_controls_and_nothing_else() {
+fn converting_a_0_6_text_to_0_7_changes_its_schema_sources_controls_and_category_and_nothing_else() {
     for (kind, text) in examples_06() {
         let out = osd::convert_to(&text, kind, Version::V0_7).unwrap_or_else(|f| panic!("{kind:?}: {f}"));
         let mut want: Value = serde_json::from_str(&text).unwrap();
@@ -127,6 +134,7 @@ fn converting_a_0_6_text_to_0_7_changes_its_schema_its_sources_and_its_controls_
             want["sources"] = sources;
         }
         with_ways(&mut want);
+        with_category_list(&mut want, kind);
         let got: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(got, want, "{kind:?}");
         assert_eq!(osd::read(&out, kind).unwrap().schema(), Some(Version::V0_7), "{kind:?}");
@@ -158,10 +166,14 @@ fn a_0_5_and_a_0_4_text_reach_0_7_by_the_chain() {
         if let Some(sources) = want.as_object_mut().and_then(|o| o.remove("_sources")) {
             want["sources"] = sources;
         }
-        // 0.7 removes these fields; the 0.6 text keeps them.
+        // 0.7 removes `sysex.footer` and `midi_out.note_offset`; the 0.6 text keeps them.
         with_ways(&mut want);
+        with_category_list(&mut want, kind);
         if let Some(o) = want.get_mut("device").and_then(Value::as_object_mut) {
-            o.remove("revision");
+            // 0.7 says the product bytes of the SysEx header as `sysex_product_id`.
+            if let Some(bytes) = o.remove("device_id") {
+                o.insert("sysex_product_id".into(), bytes);
+            }
         }
         // 0.7 says the maker in `identity.manufacturerId`, unless a `midi_of` file without identity keeps a note.
         if want.get("midi_of").is_none() || want.get("identity").is_some() {

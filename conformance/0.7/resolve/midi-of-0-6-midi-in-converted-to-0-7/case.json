@@ -1,0 +1,5 @@
+{
+  "_about": "The text of a 0.6 file with midi_of and midi_in, converted to 0.7, declares 0.7 (convert/0-6-midi-of-file-with-midi-in-changes-only-its-schema): it resolves with the union, the version of the text read deciding (23.2).",
+  "resolve": "acme/a",
+  "result": {"$schema": "https://w3id.org/osd/0.7/device.schema.json", "device": {"name": "Synth", "osc_prefix": "/synth"}, "cc_params": {"entries": [{"osc": "/x", "ways": [{"ctrlType": "cc", "ctrlIndex": [1]}]}]}, "midi_of": "acme/b", "midi_in": ["cc", "pitchbend"]}
+}

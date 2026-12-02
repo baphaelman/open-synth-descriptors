@@ -42,7 +42,7 @@ fn full(commands: Value, entries: Value) -> Value {
         "$schema": D07,
         "capabilities": ["lua"],
         "role_vocabulary": "1",
-        "device": {"name": "Trundler", "vendor": "Lofty", "osc_prefix": "/trundler", "device_id": [16], "rate_limit_hz": 10,
+        "device": {"name": "Trundler", "vendor": "Lofty", "osc_prefix": "/trundler", "sysex_product_id": [16], "rate_limit_hz": 10,
             "kind": "software", "stands_for": "acme/box", "fidelity": "modelled",
             "transport": {"kind": "midi", "_zz": "n"}, "_zz": "n", "_a/b~c": "n"},
         "contexts": {"part": {"values": [{"id": "a"}]}},
@@ -76,7 +76,7 @@ fn full_control(ways: Value) -> Value {
         "values": [{"value": 0, "title": "Off", "_zz": "n"}, {"value": 1, "title": LONG}],
         "polarity": "bipolar", "channel": 2, "expects": "switch", "transform": "x * 2",
         "role": {"parts": [{"part": "filter"}], "setting": "cutoff"},
-        "readings": [{"state": "valid", "firmware": "1.0", "_zz": "n"}],
+        "readings": [{"firmware": "1.0", "_zz": "n"}],
         "ways": ways, "_zz": "n", "_a/b~c": "n"})
 }
 
@@ -88,7 +88,7 @@ fn wayless() -> Value {
 fn full_command(osc: &str, frame: Value) -> Value {
     json!({"osc": osc, "id": 3, "title": "Dump", "section": "Filter", "description": "Asks", "notes": "n",
         "args": [{"name": "value", "type": "u7", "range": [1, 10], "values": {"on": 1}, "default": 3, "_zz": "n"}],
-        "readings": [{"state": "valid", "firmware": "1.0", "_zz": "n"}],
+        "readings": [{"firmware": "1.0", "_zz": "n"}],
         "pre": [{"bind": "x", "expr": 1, "_zz": "n"}], "frame": frame, "forward": {"path": "/x", "_zz": "n"}, "script": "x", "_zz": "n"})
 }
 
@@ -239,7 +239,7 @@ fn the_csv_export_that_writes_no_row_names_the_name_and_the_manufacturer_of_the_
 #[test]
 fn the_csv_export_names_the_values_role_priority_steps_readings_and_scale_of_a_control_and_the_blocks_of_the_device() {
     let entry = json!({"osc": "/a", "title": "A", "priority": 1, "step_count": 8, "values": [{"value": 0, "title": "Off"}],
-        "role": {"parts": [{"part": "filter"}], "setting": "cutoff"}, "readings": [{"state": "valid", "firmware": "1.0"}], "scale": [0, 127],
+        "role": {"parts": [{"part": "filter"}], "setting": "cutoff"}, "readings": [{"firmware": "1.0"}], "scale": [0, 127],
         "ways": [{"ctrlType": "cc", "ctrlIndex": [1], "transmit": "both", "recognize": "both", "in": {"part": "a"}, "slice": [0, 63], "_zz": "n"}]});
     let doc = small(json!({"name": "Trundler", "osc_prefix": "/trundler"}), json!({
         "role_vocabulary": "1", "contexts": {"part": {"values": [{"id": "a"}]}},

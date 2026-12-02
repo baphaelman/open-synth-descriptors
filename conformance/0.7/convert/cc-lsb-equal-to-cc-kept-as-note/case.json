@@ -1,0 +1,80 @@
+{
+  "_about": "A `cc_lsb` that is its `cc` names one message: the way is the CC of that number, of 7 bits, and the `cc_lsb` is kept in the note `_incomplete`, under the first free key; the `range` stays on the way.",
+  "convert": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "cc_params": {
+      "channel": 0,
+      "entries": [
+        {
+          "osc": "/bank",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                32
+              ]
+            }
+          ],
+          "_incomplete": [
+            {
+              "cc_lsb": 32
+            }
+          ]
+        },
+        {
+          "osc": "/ranged",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                0
+              ],
+              "range": [
+                0,
+                3
+              ]
+            }
+          ],
+          "_incomplete": "mine",
+          "_incomplete_2": [
+            {
+              "cc_lsb": 0
+            }
+          ]
+        },
+        {
+          "osc": "/also",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                7
+              ]
+            },
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                9
+              ],
+              "range": [
+                0,
+                100
+              ],
+              "_why": "second way"
+            }
+          ],
+          "_incomplete": [
+            {
+              "cc_lsb": 9
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

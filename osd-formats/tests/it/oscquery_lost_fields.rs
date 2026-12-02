@@ -72,8 +72,8 @@ fn value_of(field: &str, scale: [i64; 2]) -> Value {
         "priority" => json!(2),
         "step_count" => json!(8),
         "readings" => json!([
-            {"state": "valid", "firmware": "1.0", "_zz": "n"},
-            {"state": "refuted", "firmware": "2.0", "range": [0, 10]},
+            {"firmware": "1.0", "_zz": "n"},
+            {"firmware": "2.0", "range": [0, 10]},
         ]),
         "scale" => json!(scale),
         other => panic!("{other}"),
@@ -154,7 +154,7 @@ fn a_parameter_with_a_way_loses_only_the_fields_it_gives_each_at_its_index() {
 fn the_priority_steps_readings_and_scale_of_an_entry_without_a_way_are_each_lost_once() {
     for table in TABLES {
         let mut fields = four([0, 7]);
-        fields[2] = ("readings", json!([{"state": "valid", "firmware": "1.0"}]));
+        fields[2] = ("readings", json!([{"firmware": "1.0"}]));
         fields.push(("transmit", json!("absolute")));
         let lost = losses(table, vec![entry(vec![], &fields)]);
         for field in FOUR {
@@ -369,6 +369,7 @@ fn filled(table: &str, property: &str) -> Value {
         "section" => json!("Filter"),
         "expects" => json!("switch"),
         "transform" => json!("x * 2"),
+        "transform_reverse" => json!("x // 2"),
         "role" => json!({"parts": [{"part": "filter"}], "setting": "cutoff"}),
         other => panic!("{table}: the case fills no value for the property `{other}` of the schema"),
     }

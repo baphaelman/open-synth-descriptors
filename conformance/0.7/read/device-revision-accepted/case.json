@@ -1,0 +1,12 @@
+{
+  "_about": "`device.revision` is a field of 0.7 as it is of 0.6: the version of the firmware or of the document a file describes, a string, read and written back as it is.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "S",
+      "osc_prefix": "/s",
+      "revision": "2"
+    }
+  }
+}

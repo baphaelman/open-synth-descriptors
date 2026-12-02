@@ -222,16 +222,14 @@ fn correspondence(kind: Kind, old: &Value) -> (Value, Moves) {
     if let Some(schema) = doc.get_mut("$schema") {
         *schema = address("0.7", kind).into();
     }
-    // 5.3.2: the removed fields outside the entries and the sources.
-    remove(&mut doc, "/identity", "sends");
+    // 5.3.2: the removed fields outside the entries and the sources (`transport.rate_limit_hz`, `sysex.footer`, `midi_out.note_offset`).
     port_rules(&mut doc, &mut moves);
     if kind == Kind::Device {
-        remove(&mut doc, "/device", "revision");
         remove(&mut doc, "/device/transport", "rate_limit_hz");
         remove(&mut doc, "/sysex", "footer");
         remove(&mut doc, "/midi_out", "note_offset");
-        lua_capability(old, &mut doc);
         manufacturer_id(&mut doc, &mut moves);
+        sysex_product_id(&mut doc, &mut moves);
         command_ids(&mut doc, &mut moves);
         trigger_texts(&mut doc, &mut moves);
     }
@@ -261,46 +259,6 @@ fn port_rules(doc: &mut Value, moves: &mut Moves) {
     *ports = rules;
 }
 
-/// 5.3.2: `lua` leaves `capabilities`, and the key with it when the list becomes
-/// empty, when `transform_reverse` was the last field holding Lua.
-fn lua_capability(old: &Value, doc: &mut Value) {
-    let reverse = entries_of(old).any(|e| e.get("transform_reverse").is_some());
-    if !reverse || holds_lua_that_stays(old) {
-        return;
-    }
-    let Some(Value::Array(list)) = doc.get_mut("capabilities") else { return };
-    let before = list.len();
-    list.retain(|c| c != "lua");
-    if list.is_empty() && before > 0 {
-        remove(doc, "", "capabilities");
-    }
-}
-
-/// The entries of `cc_params` and of `params`.
-fn entries_of(doc: &Value) -> impl Iterator<Item = &Value> {
-    ["/cc_params/entries", "/params/entries"].into_iter().flat_map(|at| list(doc, at))
-}
-
-fn list<'a>(doc: &'a Value, at: &str) -> impl Iterator<Item = &'a Value> {
-    doc.pointer(at).and_then(Value::as_array).into_iter().flatten()
-}
-
-/// Whether a field of the 0.6 device that 0.7 keeps holds Lua.
-fn holds_lua_that_stays(old: &Value) -> bool {
-    let at = |v: &Value, at: &str| v.pointer(at).is_some_and(|v| !v.is_null());
-    let transfers = || list(old, "/sound_transfers");
-    let elements = transfers().filter_map(|t| t.get("elements").and_then(Value::as_object)).flat_map(Map::values);
-    let places = transfers().flat_map(|t| list(t, "/places"));
-    entries_of(old).any(|e| at(e, "/transform"))
-        || ["/commands", "/replies"].into_iter().any(|l| list(old, l).any(|x| at(x, "/script")))
-        || list(old, "/custom_commands").next().is_some()
-        || ["/identity/script", "/identity/firmware/script", "/programs/recall_script", "/programs/dump/script"]
-            .into_iter()
-            .any(|field| at(old, field))
-        || old.pointer("/identity/firmware/decode").is_some_and(|d| d == "lua")
-        || elements.chain(places).any(|x| at(x, "/script"))
-}
-
 /// 5.3.5: `device.manufacturer_id` is `identity.manufacturerId`, the block made
 /// where there is none; a file with `midi_of` and no `identity` block keeps it as
 /// the note `device._manufacturer_id`.
@@ -320,6 +278,13 @@ fn manufacturer_id(doc: &mut Value, moves: &mut Moves) {
     }
     doc["identity"]["manufacturerId"] = bytes;
     moves.insert("/identity/manufacturerId".into(), Move { from: from(), whole: true });
+}
+
+/// 5.3.5: `device.device_id` is `device.sysex_product_id`, the same bytes.
+fn sysex_product_id(doc: &mut Value, moves: &mut Moves) {
+    let Some(bytes) = remove(doc, "/device", "device_id") else { return };
+    doc["device"]["sysex_product_id"] = bytes;
+    moves.insert("/device/sysex_product_id".into(), Move { from: "/device/device_id".into(), whole: true });
 }
 
 /// 5.3.5: the `_electra` of a command whose `parameter` is of type `sysex` with an
@@ -455,7 +420,7 @@ pub fn entry(table: &str, at: &str, given: &Object, old: &Object, new: &Object) 
                     || (!partial && key == "nrpn_lsb_range")
             }
         } || (!partial && matches!(key.as_str(), "range" | "transmit" | "recognize"));
-        if on_the_ways || key == "transform_reverse" {
+        if on_the_ways {
             continue;
         }
         let (new_key, value) = moved(table, old, key, value);
@@ -591,6 +556,12 @@ fn gives_a_message(given: &Object) -> bool {
     NUMBERS_OF_MESSAGES.iter().any(|k| given.contains_key(*k))
 }
 
+/// The number a control, or an element of `also`, gives both as its `cc` and as its `cc_lsb`: one
+/// message, the CC of that number (5.3.3).
+fn repeated_cc(given: &Object) -> Option<&Value> {
+    given.get("cc").filter(|cc| given.get("cc_lsb") == Some(*cc))
+}
+
 /// The way of the message the flat fields of a control, or of an element of `also`, give: its kind,
 /// the numbers given and no other, its width. None when they give no message, or one not fully known:
 /// an NRPN or an RPN of one number, a `cc_lsb` without its `cc` (5.3.3).
@@ -605,7 +576,10 @@ fn message(given: &Object) -> Option<Object> {
     if !complete {
         return None;
     }
-    let numbers: Vec<Value> = keys.iter().filter_map(|k| given.get(*k).cloned()).collect();
+    let mut numbers: Vec<Value> = keys.iter().filter_map(|k| given.get(*k).cloned()).collect();
+    if kind == "cc" && repeated_cc(given).is_some() {
+        numbers.truncate(1);
+    }
     let width = match kind {
         "cc" => (numbers.len() == 2).then(|| Value::from(14)),
         _ => given.get("value_bits").cloned(),
@@ -624,7 +598,8 @@ fn also(entry: &Object) -> impl Iterator<Item = &Object> {
 
 /// The note of the messages not fully known of a control, in the order of the source: the numbers,
 /// the width and the `range` of the flat fields (the range only when the entry keeps a way, else it
-/// stays on the entry), then each such element of `also` as it is (5.3.3). The
+/// stays on the entry), then each such element of `also` as it is, a `cc_lsb` that
+/// repeats its `cc` being kept alone at the place of its fields (5.3.3). The
 /// width is the one the text converted writes (`given`): a text older than 0.6
 /// writes none, though its 0.6 text says one.
 fn incomplete_of_control(given: &Object, entry: &Object, partial: bool) -> Vec<Value> {
@@ -635,7 +610,9 @@ fn incomplete_of_control(given: &Object, entry: &Object, partial: bool) -> Vec<V
         let fields: Object = entry.iter().filter(|(k, _)| kept(k)).map(|(k, v)| (k.clone(), v.clone())).collect();
         Value::from(fields)
     });
-    flat.into_iter().chain(also(entry).filter(|a| unknown(a)).map(|a| Value::from(a.clone()))).collect()
+    let repeated = |o: &Object| repeated_cc(o).map(|n| serde_json::json!({ "cc_lsb": n }));
+    let elements = also(entry).filter_map(|a| repeated(a).or_else(|| unknown(a).then(|| Value::from(a.clone()))));
+    repeated(entry).into_iter().chain(flat).chain(elements).collect()
 }
 
 /// The `transmit` and `recognize` of an entry, which each of its ways takes.

@@ -1,0 +1,31 @@
+{
+  "_about": "A source of type `inferred`, in `sources` and in `midi_of_sources`; a well-formed `provider` the table does not hold is warned, and a source without `notes` is not refused.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "Synth",
+      "osc_prefix": "/synth"
+    },
+    "sources": [
+      {
+        "type": "inferred",
+        "id": "guess",
+        "provider": "electra-one",
+        "notes": "Read from the name of the sound: a name holding \"pad\" is a Pad."
+      }
+    ],
+    "midi_of_sources": [
+      {
+        "type": "inferred",
+        "provider": "acme-guesser"
+      }
+    ]
+  },
+  "warnings": [
+    {
+      "kind": "UnknownProvider",
+      "pointer": "/midi_of_sources/0/provider"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "_about": "A `slice` whose lowest is above its highest is refused in a way of a reading; only the reader sees it.",
+  "read": "device",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/0/readings/0/ways/0/slice"
+  }
+}

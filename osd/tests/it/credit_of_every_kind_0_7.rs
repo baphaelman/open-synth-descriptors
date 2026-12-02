@@ -59,7 +59,7 @@ fn refusals() -> Vec<(Value, FaultKind, &'static str)> {
 fn accepted() -> Vec<Value> {
     let mut out: Vec<Value> = [
         "hardware-verified", "hardware-observed", "software-verified", "vendor-doc", "vendor-osc-api",
-        "vendor-self-described", "third-party-osc", "community-re", "contributed", "test-fixture", "x-acme-scraped",
+        "vendor-self-described", "third-party-osc", "community-re", "contributed", "test-fixture", "inferred", "x-acme-scraped",
     ]
     .iter()
     .map(|t| json!([{"type": t}]))

@@ -1,0 +1,8 @@
+{
+  "_about": "The `category` of a 0.7 sound is a list: a text is refused.",
+  "read": "sound",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/category"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "_about": "The converter drops `device.transport.rate_limit_hz` and keeps `device.rate_limit_hz` and the rest of `transport`.",
+  "convert": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t",
+      "rate_limit_hz": 50,
+      "transport": {
+        "kind": "midi"
+      }
+    }
+  }
+}

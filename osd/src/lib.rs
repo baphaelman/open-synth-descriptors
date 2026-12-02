@@ -38,7 +38,7 @@ pub use device::{
     Arg, ArgType, Bank, CcEntry, CcParams, ChannelMode, Command, ContextDimension, ContextIds, ContextValue, CustomCommand, Device, DeviceIdRange, DeviceInfo,
     DeviceKind, Dump, DumpKind, EndpointRule, Fidelity, FirmwareRule, Forward, Identity, IdentityTo, MatchArg, MidiIn, MidiOut,
     MidiTemplates, MidiType, NamedValue, NamedValues, NoteOff, Direction,
-    ParamEntry, Params, Platform, Polarity, PortDirection, PortOperator, PortRule, Pre, Stack, Profile, Programs, Reading, ReadingState, ControlReading, Reply, Scalar, ScriptProfile, Sends, Source,
+    ParamEntry, Params, Platform, Polarity, PortDirection, PortOperator, PortRule, Pre, Stack, Profile, Programs, Reading, ControlReading, Locator, Reply, Scalar, ScriptProfile, Sends, Source,
     Subscription, SubscriptionOn, Sysex, Transport, TransportKind, Trigger, Triggers, Unpack, UsbId, ValueType, Way,
 };
 pub use frame::{Algorithm, BinOp, Encoding, Expr, FramePart, FrameToken, IdentityPart};
@@ -66,7 +66,7 @@ pub use sound_transfer::{
     compare_settings, sound_identity, sound_identity_support, sound_settings, Carries, Comparison, Element, Elements, IdentitySupport,
     Packing, Setting, SettingComparison, SoundSetting, SoundTransfer,
 };
-pub use sound::{Attached, Author, Content, ExternalId, FileRef, ForDevice, Link, Origin, Preview, Sound, SoundKind};
+pub use sound::{Attached, Author, Category, Content, ExternalId, FileRef, ForDevice, Link, Origin, Preview, Sound, SoundKind};
 
 use json::{At, Codec, Object};
 use serde_json::Value;
@@ -283,12 +283,19 @@ fn read_value_claims(v: &Value, kind: Kind, claims: Claims) -> Result<Descriptor
 }
 
 /// The keys of the credit of a sound, a fingerprint, a firmware or an assembly, and of the assembly
-/// a sound was made on, by the version its `$schema` names; a `$schema` that names none is the
+/// a sound was made on, and the form of a sound's `category`, by the version its `$schema` names; a `$schema` that names none is the
 /// reading's to refuse.
 fn check_credit_keys(v: &Value, kind: Kind, at: &At) -> Result<(), Fault> {
     let Some(o) = v.as_object() else { return Ok(()) };
     let Ok(schema) = json::field(o, "$schema", at, json::Opt(SchemaUrl(kind_name(kind)))) else { return Ok(()) };
     device::check_credit_keys(v, at, schema)?;
+    if kind == Kind::Sound && schema < Some(Version::V0_7) {
+        // Judged before the sound is read: no value of the key is one before 0.7.
+        device::refuse_paths(v, at, &[&["category_source"]], "is not a field before 0.7")?;
+    }
+    if kind == Kind::Sound {
+        sound::check_category_form(v, at, schema)?;
+    }
     match o.get("made_on").filter(|_| kind == Kind::Sound) {
         Some(made_on) => device::check_credit_keys(made_on, &At::Key(at, "made_on"), schema),
         None => Ok(()),
@@ -468,6 +475,19 @@ pub fn convert_to(text: &str, kind: Kind, target: Version) -> Result<String, Fau
         return convert_same(text, &d);
     }
     convert::carry(text, kind, from, target)
+}
+
+/// The pointers, said in `text` as given, of the fields the chain removes from a text before 0.7
+/// ([`convert_to`] to 0.7 drops them): `device.transport.rate_limit_hz`, `sysex.footer`,
+/// `midi_out.note_offset`. The `imported_at` of a source is kept as a note, not listed; a text of 0.7
+/// removes nothing. A text the reader refuses is its fault.
+pub fn removed_by_convert(text: &str, kind: Kind) -> Result<Vec<String>, Fault> {
+    let d = read(text, kind)?;
+    if d.schema().unwrap_or(Version::V0_4) >= Version::V0_7 {
+        return Ok(Vec::new());
+    }
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| At::Root.fault(FaultKind::Syntax, e.to_string()))?;
+    Ok(device::removed_pointers_in_0_7(&v))
 }
 
 /// The flat fields that give each kind of message of a control: a CC, an NRPN, an RPN.

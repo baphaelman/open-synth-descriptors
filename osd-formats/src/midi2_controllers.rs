@@ -3,7 +3,8 @@
 //! property of the controller object (tables 6 and 12) is in docs/midi2-controllers.md.
 
 use crate::importer::check_source;
-use crate::{lose_possible_meanings, Contract, Fault, FaultKind, Loss, Translated};
+use crate::losses::typed;
+use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
 use osd::{Descriptor, Device, Resolved, Source};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
@@ -542,6 +543,19 @@ fn import(text: &str, source: &Source) -> Result<Translated<Device>, Fault> {
 /// The keys of an entry the export carries, by what it writes from them.
 const CC_CARRIED: [&str; 13] = ["osc", "ways", "scale", "default", "priority", "step_count", "values", "channel", "section", "expects", "role", "title", "description"];
 
+/// The width of the value the import reads back for a way written with this `ctrlType`, `ctrlIndex`
+/// and `numSigBits`: the `value_bits` it writes for an NRPN, an RPN or a 14-bit Control Change pair,
+/// else the one the message implies (14 for a pitch bend, 7 for a Control Change of one number); a
+/// pressure has none.
+fn width_read_back(kind: Kind, index: &[i64], bits: i64) -> Option<i64> {
+    match kind {
+        Kind::Nrpn | Kind::Rpn => Some(if bits == 7 { 7 } else { 14 }),
+        Kind::Cc => Some(if bits == 14 && index.first().is_some_and(|msb| *msb < 32) { 14 } else { 7 }),
+        Kind::PBend => Some(14),
+        Kind::ChPress | Kind::PPress => None,
+    }
+}
+
 /// The maps written: equal value lists share one id.
 #[derive(Default)]
 struct Maps {
@@ -604,6 +618,15 @@ fn export_entry(e: &Map<String, Value>, entry: &osd::CcEntry, ptr: &str, block_c
     };
     if way.nrpn_lsb_range.is_some() {
         loss(losses, format!("{ptr_way}/nrpn_lsb_range"), "the Property Exchange controller resources have no property for it");
+    }
+    if way.held_in.is_some() {
+        loss(losses, format!("{ptr_way}/in"), "the Property Exchange controller resources have no property for it");
+    }
+    if way.slice.is_some() {
+        loss(losses, format!("{ptr_way}/slice"), "the Property Exchange controller resources have no property for it");
+    }
+    for key in way.remarks.keys() {
+        loss(losses, format!("{ptr_way}/{}", segment(key)), "the Property Exchange controller resources have no property for it");
     }
 
     let osc = e.get("osc").and_then(Value::as_str).unwrap_or("");
@@ -669,8 +692,16 @@ fn export_entry(e: &Map<String, Value>, entry: &osd::CcEntry, ptr: &str, block_c
     let kind = match ctrl_type {
         "rpn" => Kind::Rpn,
         "nrpn" => Kind::Nrpn,
+        "chPress" => Kind::ChPress,
+        "pPress" => Kind::PPress,
+        "pBend" => Kind::PBend,
         _ => Kind::Cc,
     };
+    if let Some(given) = way.value_bits {
+        if width_read_back(kind, &index, bits) != Some(given) {
+            loss(losses, format!("{ptr_way}/value_bits"), format!("numSigBits {bits} does not give back a value_bits of {given}"));
+        }
+    }
     let scale = Scale::of(kind, &index);
     let up = |v: i64| scale.up(v as u64, bits as u32, 32);
     if let Some([lo, hi]) = range {
@@ -730,13 +761,17 @@ fn export_entry(e: &Map<String, Value>, entry: &osd::CcEntry, ptr: &str, block_c
     Some(Value::Object(o))
 }
 
+/// Why the credit, of `sources` and of `midi_of_sources`, is lost.
+const NO_CREDIT_PLACE: &str = "the controller resources have no place for a credit or a licence: the file carries none";
+
 fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     let d = &resolved.device;
     if d.sources.as_ref().is_none_or(|s| s.is_empty()) {
         return Err(fault(FaultKind::NoSources, "/sources", "a device without sources is not written: its credit and licence cannot be"));
     }
     let descriptor = Descriptor::Device(Box::new(d.clone()));
-    let doc: Value = serde_json::from_str(&osd::write(&descriptor)).expect("a descriptor is JSON");
+    // The form of 0.7, ways included, also for a device the chain of `osd` refuses.
+    let doc: Value = typed(d);
     let role_paths: Vec<(String, String)> = osd::roles(&descriptor).into_iter().map(|r| (r.pointer, r.param_path)).collect();
     let mut losses = Vec::new();
 
@@ -748,10 +783,11 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     }
     if let Some(top) = doc.as_object() {
         for key in top.keys().filter(|k| !["$schema", "device", "role_vocabulary", "cc_params", "params", "sources", "_sources"].contains(&k.as_str())) {
-            loss(&mut losses, format!("/{}", segment(key)), "the controller list holds controls only: nothing of this");
+            let reason = if key == "midi_of_sources" { NO_CREDIT_PLACE } else { "the controller list holds controls only: nothing of this" };
+            loss(&mut losses, format!("/{}", segment(key)), reason);
         }
     }
-    loss(&mut losses, "/sources", "the controller resources have no place for a credit or a licence: the file carries none");
+    loss(&mut losses, "/sources", NO_CREDIT_PLACE);
 
     let mut maps = Maps::default();
     let mut list = Vec::new();
@@ -765,7 +801,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
             let ptr = format!("/cc_params/entries/{n}");
             let role = role_paths.iter().find(|(p, _)| *p == format!("{ptr}/role")).map(|(_, r)| r.as_str());
             let Some(typed) = d.cc_params.as_ref().and_then(|c| c.entries.get(n)) else { continue };
-            lose_possible_meanings(typed, n, &mut losses);
+            lose_what_no_export_carries(typed, n, &mut losses);
             if let Some(v) = export_entry(e, typed, &ptr, block_channel, role, &mut maps, &mut losses) {
                 list.push(v);
             }

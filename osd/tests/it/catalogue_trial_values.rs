@@ -228,7 +228,7 @@ fn a_converted_value_of_the_device_block_or_of_another_block_of_a_driver_is_name
             set("/device/name", json!("Other")),
             removed("/device/vendor"),
             set("/device/osc_prefix", json!("/other")),
-            set("/device/device_id/0", json!(17)),
+            (Alter::Set("/device/sysex_product_id/0", json!(17)), "/device/device_id"),
             set("/device/rate_limit_hz", json!(51)),
             removed("/device/rate_limit_hz"),
             removed("/device/_about"),
@@ -363,11 +363,9 @@ fn a_key_the_correspondence_does_not_give_is_named_at_its_0_7_pointer() {
             added("/triggers/entries/1/section", json!("x")),
             added("/triggers/entries/1/title", json!("Snare")),
             // The removed fields, written all the same.
-            added("/device/revision", json!("2")),
             added("/device/transport/rate_limit_hz", json!(100)),
             added("/sysex/footer", json!([247])),
             added("/midi_out/note_offset", json!(0)),
-            added("/identity/sends", json!({ "clock": true })),
         ],
     );
 }
@@ -454,7 +452,7 @@ fn a_list_whose_length_changes_is_named_at_the_list() {
 
 #[test]
 fn a_removal_or_a_rewriting_the_correspondence_does_not_prescribe_is_named() {
-    use Alter::{Add, Remove};
+    use Alter::Remove;
     assert_each_named(
         Kind::Device,
         &whole_driver(),
@@ -470,55 +468,26 @@ fn a_removal_or_a_rewriting_the_correspondence_does_not_prescribe_is_named() {
             removed("/commands/0/_name"),
             removed("/commands/0/_description"),
             added("/commands/0/title", json!("Ping")),
-            // A capability the conversion removes, written back.
-            added("/capabilities", json!(["lua"])),
+            // The capability a `transform_reverse` requires stays: removing it is named.
+            removed("/capabilities"),
             (Remove("/identity/ports/1"), "/identity/ports"),
         ],
     );
-    // No `transform_reverse`, or one beside a field that keeps the Lua: `lua` stays.
-    let mut kept = whole_driver();
-    kept["cc_params"]["entries"][0]["transform"] = json!("value");
-    let mut never_reversed = kept.clone();
-    never_reversed["cc_params"]["entries"][0].as_object_mut().unwrap().remove("transform_reverse");
-    for doc in [kept, never_reversed] {
-        assert_each_named(
-            Kind::Device,
-            &doc,
-            [
-                removed("/capabilities"),
-                (Alter::Set("/capabilities", json!([])), "/capabilities"),
-                (Add("/capabilities/-", json!("midi")), "/capabilities"),
-            ],
-        );
-    }
 }
 
 #[test]
-fn every_field_that_holds_lua_keeps_the_capability_a_removed_reverse_transform_leaves() {
-    let fields = [
-        ("params", json!({ "get_frame": [240, 247], "set_frame": [240, 247], "value_type": "u7", "entries": [{ "osc": "/p", "id": 1, "transform": "value" }] })),
-        ("commands", json!([{ "osc": "/c", "script": "return {}" }])),
-        ("replies", json!([{ "match_frame": [240, 247], "emit_osc": "/r", "script": "return {}" }])),
-        ("custom_commands", json!([{ "osc": "/c", "script": "return {}" }])),
-        ("identity", json!({ "reply": [240, 126], "script": "return true" })),
-        ("identity", json!({ "reply": [240, 126], "firmware": { "decode": "lua", "at": [5], "script": "return ''" } })),
-        ("programs", json!({ "recall_script": "return {}" })),
-        ("programs", json!({ "dump": { "kind": "request", "script": "return {}" } })),
-        ("sound_transfers", json!([{ "id": "one", "carries": "sound", "match_frame": [240, { "capture": "body" }, 247], "elements": { "data": { "script": "return message" } } }])),
-    ];
-    for (key, field) in fields {
-        let mut doc = lone_id_driver();
-        doc.as_object_mut().unwrap().remove("params");
-        doc["cc_params"] = json!({ "entries": [{ "osc": "/v", "cc": 7, "transform_reverse": "return value" }] });
-        doc[key] = field;
-        let (old, new) = texts(Kind::Device, &doc);
-        assert_eq!(new["capabilities"], json!(["lua"]), "{key}");
-        assert_eq!(differences(&judge_text(Kind::Device, &old, &new)), BTreeSet::new(), "{doc}");
-        let mut altered = new.clone();
-        alter(&mut altered, &Alter::Remove("/capabilities"));
-        let named = BTreeSet::from(["/capabilities".to_string()]);
-        assert_eq!(differences(&judge_text(Kind::Device, &old, &altered)), named, "{doc}");
-    }
+fn a_reverse_transform_alone_keeps_the_lua_capability_it_requires() {
+    let mut doc = lone_id_driver();
+    doc.as_object_mut().unwrap().remove("params");
+    doc["cc_params"] = json!({ "entries": [{ "osc": "/v", "cc": 7, "transform_reverse": "return value" }] });
+    let (old, new) = texts(Kind::Device, &doc);
+    assert_eq!(new["capabilities"], json!(["lua"]));
+    assert_eq!(new["cc_params"]["entries"][0]["transform_reverse"], json!("return value"));
+    assert_eq!(differences(&judge_text(Kind::Device, &old, &new)), BTreeSet::new(), "{doc}");
+    let mut altered = new.clone();
+    alter(&mut altered, &Alter::Remove("/capabilities"));
+    let named = BTreeSet::from(["/capabilities".to_string()]);
+    assert_eq!(differences(&judge_text(Kind::Device, &old, &altered)), named, "{doc}");
 }
 
 #[test]
@@ -543,7 +512,7 @@ fn a_value_of_a_profile_changed_removed_or_added_is_one_difference_at_its_pointe
             (Add("/identity/ports/-", json!({ "operator": "contains", "value": "More" })), "/identity/ports"),
             removed("/identity/ports"),
             added("/identity/ports/1/platform", json!("linux")),
-            added("/identity/sends", json!({ "clock": true })),
+            set("/identity/sends/clock", json!(false)),
             added("/identity/manufacturerId", json!([67])),
             added("/programs/notes", json!("added")),
             added("/_added", json!(1)),

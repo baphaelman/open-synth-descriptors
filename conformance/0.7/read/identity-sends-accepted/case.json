@@ -1,0 +1,23 @@
+{
+  "_about": "`identity.sends` is a field of 0.7 as it is of 0.6: what the device sends by itself, an object, read and written back as it is.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "S",
+      "osc_prefix": "/s"
+    },
+    "identity": {
+      "reply": [
+        240,
+        126,
+        "any",
+        6,
+        2
+      ],
+      "sends": {
+        "clock": true
+      }
+    }
+  }
+}

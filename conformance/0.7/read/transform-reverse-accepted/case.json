@@ -1,0 +1,31 @@
+{
+  "_about": "A `transform_reverse` on a `cc_params` entry is a field of 0.7 as it is of 0.6; it holds Lua, so `capabilities` declares `lua`.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "capabilities": [
+      "lua"
+    ],
+    "device": {
+      "name": "S",
+      "osc_prefix": "/s"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/a",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                1
+              ]
+            }
+          ],
+          "transform": "x * 2",
+          "transform_reverse": "x // 2"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "_about": "A `locator` names one section of a document that has no pages.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "sources": [
+      {
+        "id": "bench",
+        "type": "hardware-verified",
+        "title": "Tests on a unit",
+        "license": "CC0-1.0"
+      }
+    ],
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/filter/cutoff",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                74
+              ]
+            }
+          ],
+          "readings": [
+            {
+              "firmware": "1.2",
+              "source": "bench",
+              "locator": {
+                "section": "MIDI implementation"
+              },
+              "ways": [
+                {
+                  "ctrlType": "cc",
+                  "ctrlIndex": [
+                    74
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

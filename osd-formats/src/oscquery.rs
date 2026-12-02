@@ -2,7 +2,7 @@
 //! its importer and its exporter. The rules are the proposal's; the fate of each attribute is in
 //! docs/oscquery.md.
 
-use crate::credit::{credit_text, uncarried_source_fields};
+use crate::credit::{device_credit, uncarried_device_source_fields};
 use crate::importer::check_source;
 use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
 use osd::{Address, ArgType, Command, Device, Resolved, Segment, Source, Trigger};
@@ -349,15 +349,21 @@ fn lose_place(entry: &Entry, argument: usize, at: &str, losses: &mut Vec<Loss>) 
     }
 }
 
-/// Names each null of a RANGE the export does not give back at its place: it writes one entry
-/// per argument, null for an argument without bounds, and no RANGE when none has any.
-fn lose_nulls(entries: &[Entry], args: &[Value], at: &str, losses: &mut Vec<Loss>) {
+/// Whether an entry of a RANGE says nothing: null, or an object of no key.
+fn says_nothing(entry: &Value) -> bool {
+    entry.is_null() || entry.as_object().is_some_and(Map::is_empty)
+}
+
+/// Names each entry of a RANGE that says nothing and that the export does not give back at its
+/// place: it writes one entry per argument, null for an argument without bounds, and no RANGE when
+/// none has any. A value written alone is named once.
+fn lose_silent(entries: &[Entry], args: &[Value], at: &str, losses: &mut Vec<Loss>) {
     let written = args.iter().any(|a| a.get("range").is_some());
-    for entry in entries.iter().filter(|e| e.value.is_null()) {
+    for (_, entry) in entries.iter().enumerate().filter(|(i, e)| says_nothing(e.value) && (*i == 0 || !e.place.is_empty())) {
         let argument = entry.place.strip_prefix('/').and_then(|i| i.parse::<usize>().ok());
         let back = written && argument.and_then(|i| args.get(i)).is_some_and(|a| a.get("range").is_none());
         if !back {
-            loss(losses, format!("{at}{}", entry.place), "the export does not write this null back at its place: it writes one entry per argument, and no RANGE when no argument has bounds");
+            loss(losses, format!("{at}{}", entry.place), "the export does not write this entry, which says nothing, back at its place: it writes one entry per argument, null for one without bounds, and no RANGE when no argument has bounds");
         }
     }
 }
@@ -381,6 +387,10 @@ fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<L
         return Ok(impulse_command(o, ptr, relative, losses));
     }
     let typed = tags(ty).into_iter().map(|tag| argument_type(tag).map(|read| (tag, read)).ok_or(tag)).collect::<Result<Vec<_>, _>>()?;
+    // A path that makes no command loses the method whole: nothing it says of its arguments is named.
+    let Some(osc) = command_osc(ptr, relative, losses) else {
+        return Ok(None);
+    };
     if ty.contains(['[', ']']) {
         loss(losses, format!("{ptr}/TYPE"), "the arrays of the type are not kept: their arguments are read one after the other");
     }
@@ -441,7 +451,7 @@ fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<L
         }
         args.push(Value::Object(arg));
     }
-    lose_nulls(&ranges, &args, &ranges_at, losses);
+    lose_silent(&ranges, &args, &ranges_at, losses);
     if count == 0 {
         if o.contains_key("TYPE") {
             loss(losses, format!("{ptr}/TYPE"), "a TYPE of no tag gives no argument: the export writes no TYPE");
@@ -454,9 +464,6 @@ fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<L
     } else if let Some(reason) = unnamed {
         loss(losses, names_at, reason);
     }
-    let Some(osc) = command_osc(ptr, relative, losses) else {
-        return Ok(None);
-    };
     if !rewritten.is_empty() {
         loss(losses, format!("{ptr}/TYPE"), format!("the descriptor does not keep these type tags, and the export writes others: {}", rewritten.join(", ")));
     }
@@ -468,64 +475,102 @@ fn command(o: &Map<String, Value>, ptr: &str, relative: &str, losses: &mut Vec<L
     Ok(Some(Value::Object(c)))
 }
 
+/// Names each of these attributes the node has, for its reason.
+fn lose_present(o: &Map<String, Value>, ptr: &str, attributes: &[(&str, &str)], losses: &mut Vec<Loss>) {
+    for (key, reason) in attributes.iter().filter(|(key, _)| o.contains_key(*key)) {
+        loss(losses, format!("{ptr}/{key}"), *reason);
+    }
+}
+
+/// Names what a node the export writes as a container says of arguments.
+fn lose_of_a_container(o: &Map<String, Value>, ptr: &str, losses: &mut Vec<Loss>) {
+    let attributes = [
+        ("TYPE", "the export writes this node as a container, which has no TYPE"),
+        ("RANGE", "the export writes this node as a container, which has no argument to bound"),
+        ("EXTENDED_TYPE", "the export writes this node as a container, which has no argument to name"),
+    ];
+    lose_present(o, ptr, &attributes, losses);
+}
+
 /// Names each attribute of a method not imported for `tag` that nothing else names. The FULL_PATH
 /// of a node whose CONTENTS lead to a command is carried: the export writes it on the container.
 fn lose_untyped(o: &Map<String, Value>, ptr: &str, tag: char, holds_a_command: bool, losses: &mut Vec<Loss>) {
+    if !holds_a_command {
+        lose_present(o, ptr, &[("FULL_PATH", "the method is not imported: no command takes its address")], losses);
+    }
     let refused = format!("the tag {tag:?} has no argument type in the descriptor: the method is not imported");
-    for (key, reason) in [
-        ("FULL_PATH", "the method is not imported: no command takes its address"),
+    let attributes = [
         ("ACCESS", "the method is not imported: its access is not carried"),
         ("TYPE", refused.as_str()),
         ("RANGE", "the method is not imported: no argument takes its range"),
         ("EXTENDED_TYPE", "the method is not imported: no argument takes its names"),
-    ] {
-        if o.contains_key(key) && !(key == "FULL_PATH" && holds_a_command) {
-            loss(losses, format!("{ptr}/{key}"), reason);
-        }
-    }
+    ];
+    lose_present(o, ptr, &attributes, losses);
 }
 
 fn visit(node: &Value, ptr: &str, prefix: &str, commands: &mut Vec<Value>, losses: &mut Vec<Loss>) {
     let Some(o) = node.as_object() else { return };
     lost_attributes(o, ptr, losses);
+    let access = o.get("ACCESS").and_then(Value::as_i64);
     let has_contents = o.contains_key("CONTENTS");
     // The tag a method is left out for: what it loses depends on what its CONTENTS give.
     let mut refused = None;
-    match o.get("ACCESS").and_then(Value::as_i64) {
+    // A writable method whose path makes no command: the loss of its node holds it whole.
+    let mut no_address = false;
+    match access {
         Some(2 | 3) => {
             let full = o.get("FULL_PATH").and_then(Value::as_str).unwrap_or("");
             let first = losses.len();
             match command(o, ptr, full.strip_prefix(prefix).unwrap_or(full), losses) {
-                Ok(c) => {
-                    if o["ACCESS"] == 3 {
+                Ok(Some(c)) => {
+                    if access == Some(3) {
                         let reason = "the read side of a method (its value, its changes) is not carried: only the command that writes it is";
                         losses.insert(first, Loss { place: format!("{ptr}/ACCESS"), reason: reason.into() });
                     }
-                    commands.extend(c);
+                    commands.push(c);
                 }
+                Ok(None) => no_address = true,
                 Err(tag) => refused = Some(tag),
             }
         }
-        Some(1) => loss(losses, ptr, "a read-only method sends nothing: it is no command"),
-        Some(_) => {}
-        None if !has_contents => loss(losses, format!("{ptr}/ACCESS"), "the node has no ACCESS: it is neither a container nor a method"),
-        None => {}
+        None if !has_contents => {
+            loss(losses, format!("{ptr}/ACCESS"), "the node has no ACCESS: it is neither a container nor a method");
+            let attributes = [
+                ("FULL_PATH", "the node is neither a container nor a method: nothing takes its address"),
+                ("TYPE", "the node is neither a container nor a method: no command takes its type"),
+                ("RANGE", "the node is neither a container nor a method: no argument takes its range"),
+                ("EXTENDED_TYPE", "the node is neither a container nor a method: no argument takes its names"),
+            ];
+            lose_present(o, ptr, &attributes, losses);
+        }
+        _ => {}
     }
     let before = commands.len();
+    let below = losses.len();
     if let Some(children) = o.get("CONTENTS").and_then(Value::as_object) {
         for (k, c) in children {
             visit(c, &format!("{ptr}/CONTENTS/{}", segment(k)), prefix, commands, losses);
         }
     }
-    if let Some(tag) = refused {
-        lose_untyped(o, ptr, tag, commands.len() > before, losses);
-    }
-    let container = match o.get("ACCESS").and_then(Value::as_i64) {
-        Some(access) => access == 0,
-        None => has_contents,
-    };
-    if container && commands.len() == before {
-        loss(losses, ptr, "no method of this container gives a command: the export, which writes the containers of the commands, does not write it");
+    // The export writes a container at each address that leads to a command.
+    let leads = commands.len() > before;
+    match access {
+        Some(2 | 3) => {
+            if let Some(tag) = refused {
+                lose_untyped(o, ptr, tag, leads, losses);
+            }
+            if has_contents && !leads && !no_address {
+                loss(losses, format!("{ptr}/CONTENTS"), "a method is no container, and no node below this one gives a command: the export writes no CONTENTS here");
+            }
+        }
+        Some(1) if leads => {
+            lose_present(o, ptr, &[("ACCESS", "a read-only method sends nothing: the export writes a container at its address, with ACCESS 0")], losses);
+            lose_of_a_container(o, ptr, losses);
+        }
+        Some(1) => losses.insert(below, Loss { place: ptr.into(), reason: "a read-only method sends nothing: it is no command".into() }),
+        _ if leads => lose_of_a_container(o, ptr, losses),
+        None if !has_contents => {}
+        _ => loss(losses, ptr, "no method of this container gives a command: the export, which writes the containers of the commands, does not write it"),
     }
 }
 
@@ -545,11 +590,17 @@ fn import(text: &str, source: &Source) -> Result<Translated<Device>, Fault> {
     let prefix = format!("/{key}");
     let top_ptr = format!("/CONTENTS/{}", segment(key));
     let mut losses = Vec::new();
+    // The export writes the root and the node of the device, whatever the commands, as containers.
     if let Some(o) = root.as_object() {
         lost_attributes(o, "", &mut losses);
+        if o.get("ACCESS").and_then(Value::as_i64).is_some_and(|a| a != 0) {
+            loss(&mut losses, "/ACCESS", "the export writes the root as a container, with ACCESS 0");
+        }
+        lose_of_a_container(o, "", &mut losses);
     }
     if let Some(o) = device.as_object() {
         lost_attributes(o, &top_ptr, &mut losses);
+        lose_of_a_container(o, &top_ptr, &mut losses);
     }
     let mut commands = Vec::new();
     if let Some(children) = device.get("CONTENTS").and_then(Value::as_object) {
@@ -771,6 +822,20 @@ fn tag_of(t: ArgType) -> char {
     }
 }
 
+/// The name of an argument type as the descriptor writes it.
+fn type_name(t: ArgType) -> &'static str {
+    match t {
+        ArgType::U7 => "u7",
+        ArgType::U14 => "u14",
+        ArgType::S32 => "s32",
+        ArgType::Int => "int",
+        ArgType::Float => "float",
+        ArgType::Bool => "bool",
+        ArgType::String => "string",
+        ArgType::Enum => "enum",
+    }
+}
+
 fn command_node(n: usize, c: &Command, prefix: &str, losses: &mut Vec<Loss>) -> Option<(String, Value)> {
     let at = format!("/commands/{n}");
     let address = address_text(&c.osc);
@@ -800,6 +865,11 @@ fn command_node(n: usize, c: &Command, prefix: &str, losses: &mut Vec<Loss>) -> 
     let mut ranges = Vec::new();
     for (m, a) in args.iter().enumerate() {
         let here = format!("{at}/args/{m}");
+        let tag = tag_of(a.ty);
+        if let Some((read, _)) = argument_type(tag).filter(|(_, read_as)| *read_as != a.ty) {
+            let ty = type_name(a.ty);
+            loss(losses, format!("{here}/type"), format!("a namespace has no type tag for {ty}: its tag is {tag}, read back as {read}"));
+        }
         if a.default.is_some() {
             loss(losses, format!("{here}/default"), "the namespace holds the current value, not a default");
         }
@@ -857,15 +927,15 @@ fn trigger_node(n: usize, t: &Trigger, prefix: &str, losses: &mut Vec<Loss>) -> 
 
 fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     let d = &resolved.device;
-    let Some(sources) = d.sources.as_ref().filter(|s| !s.is_empty()) else {
+    if d.sources.as_ref().is_none_or(|s| s.is_empty()) {
         return Err(fault(FaultKind::NoSources, "/sources", "a device without sources is not written: its credit and licence cannot be"));
-    };
+    }
     let mut losses = Vec::new();
     let info = &d.device;
     for (pointer, present) in [
         ("/device/revision", info.revision.is_some()),
         ("/identity/manufacturerId", d.identity.as_ref().is_some_and(|i| i.manufacturer_id.is_some())),
-        ("/device/device_id", info.device_id.is_some()),
+        ("/device/sysex_product_id", info.sysex_product_id.is_some()),
         ("/device/rate_limit_hz", info.rate_limit_hz.is_some()),
         ("/device/kind", info.kind.is_some()),
         ("/device/transport", info.transport.is_some()),
@@ -904,13 +974,8 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     for key in d.remarks.keys() {
         loss(&mut losses, format!("/{}", segment(key)), "the namespace has no attribute for it");
     }
-    let shared = d.midi_of_sources.as_deref().unwrap_or_default();
-    for (list, credited) in [("sources", sources.as_slice()), ("midi_of_sources", shared)] {
-        for (n, s) in credited.iter().enumerate() {
-            for field in uncarried_source_fields(s) {
-                loss(&mut losses, format!("/{list}/{n}/{}", segment(&field)), "the DESCRIPTION of the device node carries the credit and the licence of a source, nothing more");
-            }
-        }
+    for (list, n, field) in uncarried_device_source_fields(d) {
+        loss(&mut losses, format!("/{list}/{n}/{}", segment(&field)), "the DESCRIPTION of the device node carries the credit and the licence of a source, nothing more");
     }
 
     // The device node, with the credit of its sources.
@@ -919,8 +984,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     if let Some(v) = info.vendor.as_ref().filter(|v| !v.is_empty()) {
         description.push_str(&format!(" by {v}"));
     }
-    let credited: Vec<Source> = sources.iter().chain(shared).cloned().collect();
-    description.push_str(&format!(". Source: {}", credit_text(&credited)));
+    description.push_str(&format!(". Source: {}", device_credit(d)));
     let mut root = container("/");
     let mut device_node = container(prefix);
     device_node["DESCRIPTION"] = json!(description);

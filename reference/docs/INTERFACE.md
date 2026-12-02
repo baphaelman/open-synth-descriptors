@@ -26,5 +26,5 @@ A property is a key of an object `properties`, at any depth, `$defs` included. I
 ## The guards
 
 - A test builds the page of the device schema of 0.6 and counts 296 properties.
-- A test holds the floor of described properties of each kind, recorded in one file; the floor is raised in the commit that adds descriptions.
-- A test compares the committed list of the properties without description with what `undescribed` writes now.
+- A test holds the floor of described properties of each kind of the schemas of 0.7, recorded in one file; the floor equals the count and is raised in the commit that adds descriptions.
+- A test compares each committed list of the properties without description, of 0.6 and of 0.7, with what `undescribed` writes now.

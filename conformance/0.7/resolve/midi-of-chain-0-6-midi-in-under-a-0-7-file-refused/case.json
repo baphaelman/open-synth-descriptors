@@ -1,0 +1,5 @@
+{
+  "_about": "A 0.6 file with midi_of and midi_in is refused in its own file, even under a 0.7 file of the chain.",
+  "resolve": "acme/a",
+  "fault": {"kind": "UnknownField", "file": "acme/b", "pointer": "/midi_in"}
+}

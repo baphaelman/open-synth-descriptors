@@ -16,8 +16,7 @@ type Entry = Map<String, Value>;
 /// channel are of one group, as are those a third one joins. Returns, for each control of the
 /// result, the place in `given` of the control, or of the first control of its group.
 ///
-/// Refused as `NotConvertible`: a way that claims one number twice (a `cc_lsb` that is the `cc`),
-/// and in a group the later of two controls equal in every key and value.
+/// Refused as `NotConvertible`: in a group, the later of two controls equal in every key and value.
 pub(crate) fn group(v: &mut Entry, given: &[Value]) -> Result<Vec<usize>, Fault> {
     let mut taken = other_addresses(v);
     let Some(Value::Object(table)) = v.get_mut("cc_params") else { return Ok(Vec::new()) };
@@ -77,10 +76,6 @@ fn groups_of(entries: &[Value], table_channel: Option<u64>) -> Result<Vec<Vec<us
         let channel = entry.get("channel").and_then(Value::as_u64).or(table_channel).and_then(|c| u8::try_from(c).ok());
         for way in entry.get("ways").and_then(Value::as_array).into_iter().flatten() {
             let (sides, numbers) = claims(&Way::read(way, &At::Root)?, channel);
-            if numbers.iter().enumerate().any(|(i, c)| numbers[..i].contains(c)) {
-                let rule = "a way of the control claims one number twice: its cc_lsb is its cc".into();
-                return Err(Fault { kind: FaultKind::NotConvertible, file: None, pointer: format!("/cc_params/entries/{n}"), rule });
-            }
             for side in (0..2).filter(|s| sides[*s]) {
                 for claim in &numbers {
                     let earlier = *first.entry((side, *claim)).or_insert(n);

@@ -1,0 +1,30 @@
+{
+  "_about": "A `transform_reverse` with no `transform` is a field of Lua: with `capabilities` [lua] the descriptor reads.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "capabilities": [
+      "lua"
+    ],
+    "device": {
+      "name": "S",
+      "osc_prefix": "/s"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/a",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                1
+              ]
+            }
+          ],
+          "transform_reverse": "x // 2"
+        }
+      ]
+    }
+  }
+}

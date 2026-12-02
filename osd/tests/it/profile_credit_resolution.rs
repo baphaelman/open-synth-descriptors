@@ -313,7 +313,7 @@ fn the_second_profile_source_of_an_id_is_given_without_it() {
 fn a_reading_names_a_source_of_the_file_whose_id_a_profile_holds_too() {
     let file = device(json!({
         "identity": names("acme"), "sources": [src_id("own", "manual")],
-        "commands": [{"osc": "/dump", "readings": [{"state": "valid", "firmware": "1", "source": "manual"}]}],
+        "commands": [{"osc": "/dump", "readings": [{"firmware": "1", "source": "manual"}]}],
     }));
     let doc = resolved("acme/synth", &[("acme/synth", file), ("acme/_profile", profile(identity(), json!([src_id("P", "manual")])))]);
     assert_eq!(doc["commands"][0]["readings"][0]["source"], "manual");
@@ -324,7 +324,7 @@ fn a_reading_names_a_source_of_the_file_whose_id_a_profile_holds_too() {
 fn a_reading_never_names_a_source_of_a_profile() {
     let file = device(json!({
         "midi_of": "acme/b", "identity": names("acme"),
-        "commands": [{"osc": "/dump", "readings": [{"state": "valid", "firmware": "1", "source": "from-profile"}]}],
+        "commands": [{"osc": "/dump", "readings": [{"firmware": "1", "source": "from-profile"}]}],
     }));
     let files = catalogue(&[
         ("acme/a", file),
@@ -452,7 +452,7 @@ fn module_midi(extra: Value) -> Value {
 
 /// `extra` with a command that has a reading naming the source `id`.
 fn reading_of(id: &str, extra: Value) -> Value {
-    with(json!({"commands": [{"osc": "/dump", "readings": [{"state": "valid", "firmware": "1", "source": id}]}]}), extra)
+    with(json!({"commands": [{"osc": "/dump", "readings": [{"firmware": "1", "source": id}]}]}), extra)
 }
 
 #[test]

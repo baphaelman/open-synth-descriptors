@@ -377,6 +377,18 @@ A command, a subscription and a reply carry the same object: `ctrlType: "osc"`, 
 
 **The path.** It is a string as on a way of a control, or an array of segments and captures (section 9.1 of 0.7) whose first segment is a string starting with `/` and whose strings hold none of the excluded characters. In `replies[].ways` the address is recognised: two captures side by side are refused, as in `match_osc` of 0.7. Elsewhere it is emitted and they are admitted.
 
+**A captured number.** In an emitted address, in `commands[].ways` and in `replies[].emit`, a capture of a number writes a JSON number (RFC 8259, section 6). A negative number takes a minus sign; no number takes a leading plus sign or a leading zero (the `+` of an exponent stays). Zero, negative zero included, is written `0`, with no sign.
+
+The rule holds wherever the number comes from: an argument of a command, of type `u7`, `u14`, `s32`, `int`, `enum` (written as its integer), `float` or any other integer type that an accepted draft adds; or a field a reply captures, by `match_frame` or by a numeric free argument.
+
+**A captured float.** A float is written by the steps of ECMAScript Number::toString, the form RFC 8785, section 3.2.2.3, gives a double. Its digits are the shortest that read back to the same value. So the float `1.0` is written `1`, and exponent notation starts at the same thresholds as there: from 10^21 upwards (`1e+21`) and below 10^-6 (`1e-7`).
+
+For a field received from a `float32` argument, "the same value" is judged in binary32, with the same formatting; for any other float, an argument of a command included, it is judged in binary64. When several captures of a reply bear one name, the precision is that of the capture that recognised the received message. So 0.1 received as a `float32` is written `0.1`, and not 0.10000000149011612.
+
+**A float that is not finite.** An infinite float, or one that is not a number, has no writing in a path. In `commands[].ways`, a sender does not write a way whose path captures such a float, and takes the next one. In `replies[].emit`, which is one object, a path that captures such a float means the message is not emitted. The rule stops at the capture of a path: a float that is not finite carried by a `float32` argument stays an open point of this draft.
+
+**What the rule leaves alone.** It touches only the capture of a number. Literal segments, and the capture of a text field (a capture of `commands[].osc`, a capture of a received path, a `string` argument), are written as they are. An address with no capture of a number, such as `/pip/go`, is written as before. This draft does not define what a capture of a `bool` or of a `blob` writes in an address, and does not refuse it.
+
 **The names of a command.** A capture of the `path` and a free argument name an argument of the command (`args`) or a capture of `commands[].osc`. The `type` of a free argument agrees with the argument of that name: `u7`, `u14`, `s32`, `int` and `enum` with `int32`, `float` with `float32`, `string` with `string`, `bool` with `bool`, and `blob` with none. A name that is only a capture of `osc` is a piece of an address: its free argument is a `string`. One name may be used several times. The bounds and the named values of a free argument are those the command writes in its `args`.
 
 **The names of a reply.** In one way of a reply, a name is captured once, by its `path` or by one free argument. A capture of the `path` of `emit` and a free argument of `emit` name a field captured by `match_frame` or by a way. The `type` of a free argument of `emit` is that of at least one capture of that name: `int32` for a capture of `match_frame`, `string` for a capture of a `path`, the `type` of the free argument for the others. One name may be used several times.
@@ -384,6 +396,16 @@ A command, a subscription and a reply carry the same object: `ctrlType: "osc"`, 
 **What is sent.** A command with no `frame` and no way is admitted and sends nothing, as far as this draft goes. A sender writes only what it has a value for, and otherwise takes the next way.
 
 **The translation.** A reply says what the tool receives (`emit`) from what the device sends. Any other translation between an address of the device and one of a tool is the configuration of the tool.
+
+On "Pip", the address written for a captured number. `o` stands for `"ctrlType": "osc"`.
+
+| Written | The value | The address written |
+|---|---|---|
+| command `{"osc": "/pip/shift", "args": [{"name": "n", "type": "int", "range": [-12, 12]}], "ways": [{o, "path": ["/pip/shift/", {"capture": "n"}], "args": []}]}` | the `int` `n` is -5 | `/pip/shift/-5` |
+| the same command | the `int` `n` is 0 | `/pip/shift/0` |
+| command `{"osc": "/pip/gain", "args": [{"name": "g", "type": "float", "range": [0, 1]}], "ways": [{o, "path": ["/pip/gain/", {"capture": "g"}], "args": []}]}` | the `float` `g` is 0.5 | `/pip/gain/0.5` |
+| the same command | the `float` `g` is 1.0 | `/pip/gain/1` |
+| reply `{"ways": [{o, "path": "/vol", "args": [{"type": "float32", "name": "v"}]}], "emit": {o, "path": ["/pip/vol/", {"capture": "v"}], "args": []}}` | the `float32` `v` is infinite or not a number | none: the reply emits nothing |
 
 On "Pip". Each line is the only element of its list, in a descriptor of 0.8 that is otherwise valid. `o` stands for `"ctrlType": "osc"`.
 

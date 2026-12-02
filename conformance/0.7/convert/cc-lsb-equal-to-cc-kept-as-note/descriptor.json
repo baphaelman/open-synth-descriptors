@@ -1,0 +1,42 @@
+{
+  "$schema": "https://w3id.org/osd/0.6/device.schema.json",
+  "device": {
+    "name": "T",
+    "osc_prefix": "/t"
+  },
+  "cc_params": {
+    "channel": 0,
+    "entries": [
+      {
+        "osc": "/bank",
+        "cc": 32,
+        "cc_lsb": 32
+      },
+      {
+        "osc": "/ranged",
+        "cc": 0,
+        "cc_lsb": 0,
+        "range": [
+          0,
+          3
+        ],
+        "_incomplete": "mine"
+      },
+      {
+        "osc": "/also",
+        "cc": 7,
+        "also": [
+          {
+            "cc": 9,
+            "cc_lsb": 9,
+            "range": [
+              0,
+              100
+            ],
+            "_why": "second way"
+          }
+        ]
+      }
+    ]
+  }
+}

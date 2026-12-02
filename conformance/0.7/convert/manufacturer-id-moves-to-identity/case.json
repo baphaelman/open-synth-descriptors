@@ -1,12 +1,12 @@
 {
-  "_about": "`device.manufacturer_id` becomes `identity.manufacturerId`, the same bytes; `device.device_id` stays where it is.",
+  "_about": "`device.manufacturer_id` becomes `identity.manufacturerId`, the same bytes; `device.device_id` becomes `device.sysex_product_id`.",
   "convert": "device",
   "result": {
     "$schema": "https://w3id.org/osd/0.7/device.schema.json",
     "device": {
       "name": "T",
       "osc_prefix": "/t",
-      "device_id": [
+      "sysex_product_id": [
         0
       ]
     },

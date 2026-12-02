@@ -19,6 +19,7 @@
   "additionalProperties": false,
   "properties": {
     "$schema": {
+      "description": "The address of the 0.7 schema of the kind sound that the descriptor names, https://w3id.org/osd/0.7/sound.schema.json (5.4).",
       "const": "https://w3id.org/osd/0.7/sound.schema.json"
     },
     "sources": {
@@ -29,6 +30,7 @@
       "description": "Where the data comes from, with its credit, licence and the firmware it documents."
     },
     "name": {
+      "description": "The name its author gives the sound, shown with the sound (5.3.15).",
       "type": "string",
       "maxLength": 80
     },
@@ -62,9 +64,11 @@
           "description": "The OSD device descriptor it is for (maker/file, e.g. korg/minilogue)."
         },
         "vendor": {
+          "description": "The vendor of the device the sound is for (5.2).",
           "type": "string"
         },
         "model": {
+          "description": "The model of the device the sound is for (5.2).",
           "type": "string"
         }
       },
@@ -97,10 +101,12 @@
                   "description": "Relative to this descriptor."
                 },
                 "url": {
+                  "description": "The address of the SysEx file (5.2).",
                   "type": "string",
                   "format": "uri"
                 },
                 "sha256": {
+                  "description": "The SHA-256 of the file, in 64 lower-case hexadecimal digits (21.2).",
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
                 }
@@ -131,10 +137,12 @@
                   "description": "Relative to this descriptor."
                 },
                 "url": {
+                  "description": "The address of the MIDI file (5.2).",
                   "type": "string",
                   "format": "uri"
                 },
                 "sha256": {
+                  "description": "The SHA-256 of the file, in 64 lower-case hexadecimal digits (21.2).",
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
                 }
@@ -179,9 +187,11 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The name of the author of the sound (5.2).",
           "type": "string"
         },
         "url": {
+          "description": "The address of the author of the sound (5.2).",
           "type": "string",
           "format": "uri"
         }
@@ -218,16 +228,20 @@
       "type": "object",
       "properties": {
         "source": {
+          "description": "The site the sound was first published on, as a short name (5.3.15).",
           "type": "string"
         },
         "url": {
+          "description": "The page of the sound on the site it was first published on (5.3.15).",
           "type": "string",
           "format": "uri"
         },
         "author": {
+          "description": "The name of the author of the sound on the site it was first published on (5.3.15).",
           "type": "string"
         },
         "author_url": {
+          "description": "The page of the author on the site the sound was first published on, where the code of a claim is looked for (5.3.15).",
           "type": "string",
           "format": "uri"
         }
@@ -247,9 +261,11 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The name of what the sound derives from (5.2).",
           "type": "string"
         },
         "url": {
+          "description": "The address of what the sound derives from (5.2).",
           "type": "string",
           "format": "uri"
         }
@@ -267,22 +283,33 @@
     },
     "description": {
       "type": "string",
-      "maxLength": 500
+      "maxLength": 500,
+      "description": "The text for people shown with the sound, in CommonMark (0.28): a program draws no structure from it (5.3.15)."
     },
     "category": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "examples": [
+          "bass",
+          "lead",
+          "pad",
+          "keys",
+          "pluck",
+          "drums",
+          "fx",
+          "sequence"
+        ]
+      },
+      "description": "The musical categories of the sound, as the category of ProgramList (M2-107-UM, section 2.2). Their order has no meaning; an empty list says no category."
+    },
+    "category_source": {
       "type": "string",
-      "examples": [
-        "bass",
-        "lead",
-        "pad",
-        "keys",
-        "pluck",
-        "drums",
-        "fx",
-        "sequence"
-      ]
+      "minLength": 1,
+      "description": "The id of the entry of sources that gave the whole list of category. Without it each category is the descriptor's. A reader refuses an id that no entry of sources has, and this key without a category (5.3)."
     },
     "genres": {
+      "description": "The musical genres of the sound, one of the ways a preset is described; its author can change them with a new version (5.3.15).",
       "type": "array",
       "items": {
         "type": "string"
@@ -292,7 +319,8 @@
       "type": "array",
       "items": {
         "type": "string"
-      }
+      },
+      "description": "The free keywords its author gives the sound, distinct from its genres (5.3.15)."
     },
     "tempo": {
       "type": "number",
@@ -300,6 +328,7 @@
       "description": "Beats per minute, for a sequence or clip."
     },
     "key": {
+      "description": "The musical key of the sound (5.3.15).",
       "type": "string",
       "examples": [
         "A minor"
@@ -311,9 +340,11 @@
       "description": "How to play it: mod wheel, aftertouch, register."
     },
     "preview": {
+      "description": "What lets a person hear and see the sound: an audio file, an image (5.3.15).",
       "type": "object",
       "properties": {
         "audio": {
+          "description": "An audio file that lets a person hear the sound (5.3.15).",
           "oneOf": [
             {
               "type": "object",
@@ -323,10 +354,12 @@
                   "description": "Relative to this descriptor."
                 },
                 "url": {
+                  "description": "The address the file can be fetched from (5.3.15).",
                   "type": "string",
                   "format": "uri"
                 },
                 "sha256": {
+                  "description": "The SHA-256 of the bytes of the file, as 64 lowercase hexadecimal digits (5.3.15).",
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
                 }
@@ -346,6 +379,7 @@
           ]
         },
         "image": {
+          "description": "An image of the sound (5.3.15).",
           "oneOf": [
             {
               "type": "object",
@@ -355,10 +389,12 @@
                   "description": "Relative to this descriptor."
                 },
                 "url": {
+                  "description": "The address the file can be fetched from (5.3.15).",
                   "type": "string",
                   "format": "uri"
                 },
                 "sha256": {
+                  "description": "The SHA-256 of the bytes of the file, as 64 lowercase hexadecimal digits (5.3.15).",
                   "type": "string",
                   "pattern": "^[0-9a-f]{64}$"
                 }
@@ -390,26 +426,32 @@
       "description": "The tool that took it from the device, and its version."
     },
     "version": {
+      "description": "The number of the version of the sound, from 1; its author changes its description with a new version (5.3.15).",
       "type": "integer",
       "minimum": 1
     },
     "published": {
+      "description": "The date and time the sound was shared (5.3.15).",
       "type": "string",
       "format": "date-time"
     },
     "updated": {
+      "description": "The date and time of the last version of the sound (5.3.15).",
       "type": "string",
       "format": "date-time"
     },
     "links": {
+      "description": "The named links about the sound, each with a name and an address (5.3.15).",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "name": {
+            "description": "The name of the link, as it is shown (5.3.15).",
             "type": "string"
           },
           "url": {
+            "description": "The address of the link (5.3.15).",
             "type": "string",
             "format": "uri"
           }
@@ -504,6 +546,7 @@
               ],
               "properties": {
                 "algorithm": {
+                  "description": "The algorithm md5, read without case (13).",
                   "pattern": "^[mM][dD]5$"
                 }
               }
@@ -511,6 +554,7 @@
             "then": {
               "properties": {
                 "value": {
+                  "description": "For md5, 32 lower-case hexadecimal digits (13).",
                   "pattern": "^[0-9a-f]{32}$"
                 }
               }
@@ -523,6 +567,7 @@
               ],
               "properties": {
                 "algorithm": {
+                  "description": "The algorithm sha1, read without case (13).",
                   "pattern": "^[sS][hH][aA]1$"
                 }
               }
@@ -530,6 +575,7 @@
             "then": {
               "properties": {
                 "value": {
+                  "description": "For sha1, 40 lower-case hexadecimal digits (13).",
                   "pattern": "^[0-9a-f]{40}$"
                 }
               }
@@ -542,6 +588,7 @@
               ],
               "properties": {
                 "algorithm": {
+                  "description": "The algorithm sha256, read without case (13).",
                   "pattern": "^[sS][hH][aA]256$"
                 }
               }
@@ -549,6 +596,7 @@
             "then": {
               "properties": {
                 "value": {
+                  "description": "For sha256, 64 lower-case hexadecimal digits (13).",
                   "pattern": "^[0-9a-f]{64}$"
                 }
               }
@@ -558,10 +606,13 @@
       }
     }
   },
+  "if": { "not": { "required": ["category"], "properties": { "category": { "description": "A category that names at least one category (5.3).", "minItems": 1 } } } },
+  "then": { "properties": { "category_source": false } },
   "anyOf": [
     {
       "properties": {
         "kind": {
+          "description": "The sound kind clip (6.5).",
           "const": "clip"
         }
       }

@@ -76,7 +76,7 @@ fn a_device_with_only_a_sysex_block_loses_the_block_and_what_a_csv_without_a_row
     let mut places: Vec<&str> = t.lost.iter().map(|l| l.place.as_str()).collect();
     places.sort();
     // No row says the device's name, manufacturer or prefix, and the import adds `cc_params`.
-    assert_eq!(places, ["/cc_params", "/device/name", "/device/osc_prefix", "/device/vendor", "/sources", "/sysex"]);
+    assert_eq!(places, ["/cc_params", "/device/name", "/device/osc_prefix", "/device/vendor", "/sources", "/sysex", "/sysex/footer"]);
     assert!(t.lost.iter().all(|l| !l.reason.is_empty()), "{:?}", t.lost);
 }
 

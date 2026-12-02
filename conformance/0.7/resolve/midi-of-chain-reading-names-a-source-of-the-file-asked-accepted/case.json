@@ -14,7 +14,6 @@
           "osc": "/cutoff",
           "readings": [
             {
-              "state": "valid",
               "firmware": "1.2",
               "source": "only-a"
             }
@@ -46,7 +45,6 @@
         "osc": "/c",
         "readings": [
           {
-            "state": "valid",
             "firmware": "1.2",
             "source": "only-c"
           }
@@ -56,7 +54,6 @@
         "osc": "/kept",
         "readings": [
           {
-            "state": "valid",
             "firmware": "1.2",
             "source": "only-a"
           }
@@ -66,7 +63,6 @@
         "osc": "/union",
         "readings": [
           {
-            "state": "valid",
             "firmware": "1.2",
             "source": "only-c"
           }

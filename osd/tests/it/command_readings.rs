@@ -1,8 +1,8 @@
-//! A command of 0.7 carries `readings`, each with its state and its firmware (proposal 0006,
+//! A command of 0.7 carries `readings`, each with its firmware (proposal 0006,
 //! `spec/0.7.md`): the form and the refusals, the `id` of a source and the `source` of a reading,
-//! the reading a firmware holds, and the converter from 0.6.
+//! the readings a firmware is given, and the converter from 0.6.
 
-use osd::{Descriptor, FaultKind, Kind, ReadingState, Version};
+use osd::{Descriptor, FaultKind, Kind, Version};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -33,27 +33,27 @@ fn command(d: &Value) -> osd::Command {
     }
 }
 
-fn r(state: &str, firmware: &str) -> Value {
-    json!({"state": state, "firmware": firmware})
+fn r(firmware: &str) -> Value {
+    json!({"firmware": firmware})
 }
 
 // ---- the form of a reading ----
 
 #[test]
-fn a_reading_gives_its_state_its_firmware_and_leaves_title_and_args_absent_when_not_written() {
-    let c = command(&with_readings(json!([r("valid", "1.2")])));
+fn a_reading_needs_only_its_firmware_and_leaves_source_title_and_args_absent_when_not_written() {
+    let c = command(&with_readings(json!([r("1.2")])));
     let list = c.readings.expect("readings");
     assert_eq!(list.len(), 1);
-    assert_eq!(list[0].state, ReadingState::Valid);
     assert_eq!(list[0].firmware, "1.2");
     assert_eq!((list[0].source.as_deref(), list[0].title.as_deref(), list[0].args.as_ref()), (None, None, None));
 }
 
 #[test]
-fn the_three_words_of_a_state_are_read() {
-    let c = command(&with_readings(json!([r("valid", "1"), r("to-confirm", "1"), r("refuted", "1")])));
-    let states: Vec<ReadingState> = c.readings.unwrap().iter().map(|x| x.state).collect();
-    assert_eq!(states, [ReadingState::Valid, ReadingState::ToConfirm, ReadingState::Refuted]);
+fn a_note_named_state_on_a_reading_is_admitted_and_written_back() {
+    let d = with_readings(json!([{"firmware": "1", "_state": "valid"}]));
+    let read = osd::read(&d.to_string(), Kind::Device).unwrap_or_else(|f| panic!("{f}"));
+    let back: Value = serde_json::from_str(&osd::write(&read)).unwrap();
+    assert_eq!(back, d);
 }
 
 #[test]
@@ -61,8 +61,8 @@ fn readings_are_given_in_the_order_written_with_their_title_and_args_raw_and_wri
     let d = doc(
         D07,
         json!({"osc": "/dump", "title": "Filter cutoff", "args": [{"name": "value", "type": "int", "range": [0, 1]}], "readings": [
-            {"state": "valid", "firmware": "1.2", "source": "manual", "title": "Filter cutoff", "args": [{"name": "value", "type": "int", "range": [0, 127]}]},
-            {"state": "to-confirm", "firmware": "1.3", "title": "Cutoff"},
+            {"firmware": "1.2", "source": "manual", "title": "Filter cutoff", "args": [{"name": "value", "type": "int", "range": [0, 127]}]},
+            {"firmware": "1.3", "title": "Cutoff"},
         ]}),
         json!({"sources": [{"type": "vendor-doc", "id": "manual"}]}),
     );
@@ -82,24 +82,25 @@ fn readings_are_given_in_the_order_written_with_their_title_and_args_raw_and_wri
 fn a_command_without_readings_has_none() {
     let c = command(&doc(D07, json!({"osc": "/dump"}), json!({})));
     assert!(c.readings.is_none());
-    assert!(c.readings_for("1.2", false).is_empty());
-    assert!(c.readings_for("1.2", true).is_empty());
+    assert!(c.readings_for("1.2").is_empty());
 }
 
 // ---- the refusals ----
 
 #[test]
-fn a_reading_without_a_state_or_without_a_firmware_is_missing_at_its_place() {
-    assert_eq!(refused(&with_readings(json!([{"firmware": "1.2"}]))), (FaultKind::Missing, "/commands/0/readings/0/state".into()));
-    assert_eq!(refused(&with_readings(json!([r("valid", "1"), {"state": "valid"}]))), (FaultKind::Missing, "/commands/0/readings/1/firmware".into()));
+fn a_reading_without_a_firmware_is_missing_at_its_place() {
+    assert_eq!(refused(&with_readings(json!([{}]))), (FaultKind::Missing, "/commands/0/readings/0/firmware".into()));
+    assert_eq!(refused(&with_readings(json!([r("1"), {"title": "T"}]))), (FaultKind::Missing, "/commands/0/readings/1/firmware".into()));
 }
 
 #[test]
-fn a_state_outside_the_three_words_is_a_bad_value_at_the_state() {
-    for word in ["probably", "Valid", "to_confirm", "confirmed", ""] {
-        assert_eq!(refused(&with_readings(json!([r(word, "1.2")]))), (FaultKind::BadValue, "/commands/0/readings/0/state".into()), "{word}");
+fn a_state_on_a_reading_of_a_command_is_an_unknown_field_whatever_its_value() {
+    for value in [json!("valid"), json!("to-confirm"), json!("refuted"), json!("probably"), json!(""), json!(1), json!(null), json!({})] {
+        let d = with_readings(json!([{"firmware": "1.2", "state": value}]));
+        assert_eq!(refused(&d), (FaultKind::UnknownField, "/commands/0/readings/0/state".into()), "{value}");
     }
-    assert_eq!(refused(&with_readings(json!([{"state": 1, "firmware": "1"}]))).1, "/commands/0/readings/0/state");
+    let d = with_readings(json!([r("1"), {"firmware": "2", "state": "valid"}]));
+    assert_eq!(refused(&d), (FaultKind::UnknownField, "/commands/0/readings/1/state".into()));
 }
 
 #[test]
@@ -109,34 +110,34 @@ fn an_empty_readings_list_is_a_bad_value() {
 
 #[test]
 fn an_empty_title_of_a_reading_is_a_bad_value() {
-    let d = with_readings(json!([{"state": "valid", "firmware": "1", "title": ""}]));
+    let d = with_readings(json!([{"firmware": "1", "title": ""}]));
     assert_eq!(refused(&d), (FaultKind::BadValue, "/commands/0/readings/0/title".into()));
 }
 
 #[test]
 fn the_args_of_a_reading_follow_the_form_of_the_args_of_a_command() {
-    let bad = with_readings(json!([{"state": "valid", "firmware": "1", "args": [{"name": "v", "type": "nonsense"}]}]));
+    let bad = with_readings(json!([{"firmware": "1", "args": [{"name": "v", "type": "nonsense"}]}]));
     assert_eq!(refused(&bad), (FaultKind::BadValue, "/commands/0/readings/0/args/0/type".into()));
-    let missing = with_readings(json!([{"state": "valid", "firmware": "1", "args": [{"type": "int"}]}]));
+    let missing = with_readings(json!([{"firmware": "1", "args": [{"type": "int"}]}]));
     assert_eq!(refused(&missing), (FaultKind::Missing, "/commands/0/readings/0/args/0/name".into()));
 }
 
 #[test]
 fn an_unknown_key_of_a_reading_is_an_unknown_field() {
-    let d = with_readings(json!([{"state": "valid", "firmware": "1", "confidence": 3}]));
+    let d = with_readings(json!([{"firmware": "1", "confidence": 3}]));
     assert_eq!(refused(&d), (FaultKind::UnknownField, "/commands/0/readings/0/confidence".into()));
     // `range` is the reading of a control, not of a command.
-    let d = with_readings(json!([{"state": "valid", "firmware": "1", "range": [0, 1]}]));
+    let d = with_readings(json!([{"firmware": "1", "range": [0, 1]}]));
     assert_eq!(refused(&d), (FaultKind::UnknownField, "/commands/0/readings/0/range".into()));
 }
 
 #[test]
 fn readings_are_an_unknown_field_of_a_command_before_0_7() {
     for version in ["0.5", "0.6"] {
-        let d = doc(&format!("https://w3id.org/osd/{version}/device.schema.json"), json!({"osc": "/dump", "readings": [r("valid", "1")]}), json!({}));
+        let d = doc(&format!("https://w3id.org/osd/{version}/device.schema.json"), json!({"osc": "/dump", "readings": [r("1")]}), json!({}));
         assert_eq!(refused(&d), (FaultKind::UnknownField, "/commands/0/readings".into()), "{version}");
     }
-    let d = doc("", json!({"osc": "/dump", "readings": [r("valid", "1")]}), json!({}));
+    let d = doc("", json!({"osc": "/dump", "readings": [r("1")]}), json!({}));
     let mut d = d;
     d.as_object_mut().unwrap().remove("$schema");
     assert_eq!(refused(&d), (FaultKind::UnknownField, "/commands/0/readings".into()));
@@ -184,7 +185,7 @@ fn before_0_7_an_id_of_a_source_is_a_kept_key_never_checked() {
 fn the_source_of_a_reading_names_an_id_of_the_sources_of_the_file() {
     let d = doc(
         D07,
-        json!({"osc": "/dump", "readings": [{"state": "valid", "firmware": "1", "source": "manual"}]}),
+        json!({"osc": "/dump", "readings": [{"firmware": "1", "source": "manual"}]}),
         json!({"sources": [{"type": "vendor-doc", "id": "manual"}]}),
     );
     assert_eq!(command(&d).readings.unwrap()[0].source.as_deref(), Some("manual"));
@@ -192,15 +193,15 @@ fn the_source_of_a_reading_names_an_id_of_the_sources_of_the_file() {
 
 #[test]
 fn a_source_that_names_no_id_is_a_bad_value_at_source() {
-    let no_sources = with_readings(json!([{"state": "valid", "firmware": "1", "source": "manual"}]));
+    let no_sources = with_readings(json!([{"firmware": "1", "source": "manual"}]));
     assert_eq!(refused(&no_sources), (FaultKind::BadValue, "/commands/0/readings/0/source".into()));
     let other = doc(
         D07,
-        json!({"osc": "/dump", "readings": [r("valid", "1"), {"state": "valid", "firmware": "1", "source": "ghost"}]}),
+        json!({"osc": "/dump", "readings": [r("1"), {"firmware": "1", "source": "ghost"}]}),
         json!({"sources": [{"type": "vendor-doc", "id": "manual"}]}),
     );
     assert_eq!(refused(&other), (FaultKind::BadValue, "/commands/0/readings/1/source".into()));
-    let empty = with_readings(json!([{"state": "valid", "firmware": "1", "source": ""}]));
+    let empty = with_readings(json!([{"firmware": "1", "source": ""}]));
     assert_eq!(refused(&empty).1, "/commands/0/readings/0/source");
 }
 
@@ -230,7 +231,7 @@ fn an_id_of_a_file_with_midi_of_that_its_target_has_is_a_bad_value_in_the_file_o
 
 #[test]
 fn the_source_of_a_reading_of_a_file_with_midi_of_is_resolved_in_the_union_with_its_target() {
-    let a = device(json!({"midi_of": "acme/b", "commands": [{"osc": "/dump", "readings": [{"state": "valid", "firmware": "1", "source": "theirs"}, {"state": "valid", "firmware": "2", "source": "mine"}]}], "sources": [{"type": "vendor-doc", "id": "mine"}]}));
+    let a = device(json!({"midi_of": "acme/b", "commands": [{"osc": "/dump", "readings": [{"firmware": "1", "source": "theirs"}, {"firmware": "2", "source": "mine"}]}], "sources": [{"type": "vendor-doc", "id": "mine"}]}));
     let b = device(json!({"sources": [{"type": "vendor-doc", "id": "theirs"}]}));
     let r = osd::resolve("acme/a", &files(&[("acme/a", a.clone()), ("acme/b", b.clone())])).unwrap_or_else(|f| panic!("{f}"));
     assert_eq!(r.device.commands.unwrap()[0].readings.as_ref().unwrap().len(), 2);
@@ -241,71 +242,38 @@ fn the_source_of_a_reading_of_a_file_with_midi_of_is_resolved_in_the_union_with_
     assert_eq!((e.kind, e.file.as_deref(), e.pointer.as_str()), (FaultKind::BadValue, Some("acme/a"), "/commands/0/readings/0/source"));
 }
 
-// ---- the reading a firmware holds ----
+// ---- the readings a firmware is given ----
 
-fn reading(state: &str, firmware: &str, title: &str) -> Value {
-    json!({"state": state, "firmware": firmware, "title": title})
+fn reading(firmware: &str, title: &str) -> Value {
+    json!({"firmware": firmware, "title": title})
 }
 
-fn picked(readings: Value, firmware: &str, with_refuted: bool) -> Vec<String> {
+fn picked(readings: Value, firmware: &str) -> Vec<String> {
     let c = command(&with_readings(readings));
-    c.readings_for(firmware, with_refuted).iter().map(|x| x.title.clone().unwrap()).collect()
+    c.readings_for(firmware).iter().map(|x| x.title.clone().unwrap()).collect()
 }
 
 #[test]
-fn the_readings_of_the_firmware_asked_come_valid_then_to_confirm_then_refuted_if_asked() {
-    let list = json!([
-        reading("refuted", "1.2", "r"),
-        reading("to-confirm", "1.2", "c1"),
-        reading("valid", "1.2", "v1"),
-        reading("valid", "1.3", "other"),
-        reading("to-confirm", "1.2", "c2"),
-        reading("valid", "1.2", "v2"),
-    ]);
-    assert_eq!(picked(list.clone(), "1.2", false), ["v1", "v2", "c1", "c2"]);
-    assert_eq!(picked(list, "1.2", true), ["v1", "v2", "c1", "c2", "r"]);
+fn the_readings_of_the_firmware_asked_come_in_the_order_written() {
+    let list = json!([reading("1.2", "z"), reading("1.3", "other"), reading("1.2", "a"), reading("1.2", "m")]);
+    assert_eq!(picked(list.clone(), "1.2"), ["z", "a", "m"]);
+    assert_eq!(picked(list, "1.3"), ["other"]);
 }
 
 #[test]
-fn two_valid_readings_on_one_firmware_are_both_given_in_the_order_written() {
-    let list = json!([reading("valid", "1.2", "first"), reading("valid", "1.2", "second")]);
-    assert_eq!(picked(list, "1.2", false), ["first", "second"]);
-}
-
-#[test]
-fn the_figure_of_the_proposal_picks_by_firmware() {
-    let list = json!([reading("valid", "1.2", "Filter cutoff"), reading("to-confirm", "1.3", "Cutoff")]);
-    assert_eq!(picked(list.clone(), "1.2", false), ["Filter cutoff"]);
-    assert_eq!(picked(list.clone(), "1.3", false), ["Cutoff"]);
-    // A firmware with no reading: all of them, in the order written, none chosen.
-    assert_eq!(picked(list.clone(), "1.4", false), ["Filter cutoff", "Cutoff"]);
+fn a_firmware_with_no_reading_gets_every_reading_in_the_order_written() {
+    let list = json!([reading("1.3", "c"), reading("1.2", "a"), reading("1.3", "b")]);
+    assert_eq!(picked(list.clone(), "1.4"), ["c", "a", "b"]);
     // `unknown` is a firmware text like another.
-    assert_eq!(picked(list, "unknown", false), ["Filter cutoff", "Cutoff"]);
-    let unknown = json!([reading("valid", "1.2", "a"), reading("to-confirm", "unknown", "b")]);
-    assert_eq!(picked(unknown, "unknown", false), ["b"]);
+    assert_eq!(picked(list, "unknown"), ["c", "a", "b"]);
+    let unknown = json!([reading("1.2", "a"), reading("unknown", "b")]);
+    assert_eq!(picked(unknown, "unknown"), ["b"]);
 }
 
 #[test]
 fn a_firmware_is_matched_as_the_same_text_not_as_a_version() {
-    let list = json!([reading("valid", "1.2", "a"), reading("valid", "1.2.0", "b")]);
-    assert_eq!(picked(list, "1.2.0", false), ["b"]);
-}
-
-#[test]
-fn a_firmware_with_only_refuted_readings_gives_the_other_readings_of_the_command_unless_refuted_is_asked() {
-    let list = json!([reading("refuted", "1.2", "r"), reading("valid", "1.3", "v"), reading("refuted", "1.4", "r2"), reading("to-confirm", "1.5", "c")]);
-    assert_eq!(picked(list.clone(), "1.2", false), ["v", "c"]);
-    assert_eq!(picked(list, "1.2", true), ["r"]);
-}
-
-#[test]
-fn a_command_whose_only_readings_are_refuted_gives_none_unless_asked() {
-    let list = json!([reading("refuted", "1.2", "r")]);
-    assert!(picked(list.clone(), "1.2", false).is_empty());
-    assert!(picked(list.clone(), "1.3", false).is_empty());
-    assert_eq!(picked(list.clone(), "1.2", true), ["r"]);
-    // No reading of that firmware and `with_refuted`: all the readings, refuted included.
-    assert_eq!(picked(list, "1.3", true), ["r"]);
+    let list = json!([reading("1.2", "a"), reading("1.2.0", "b")]);
+    assert_eq!(picked(list, "1.2.0"), ["b"]);
 }
 
 // ---- the converter ----

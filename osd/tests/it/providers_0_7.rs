@@ -15,7 +15,7 @@ const D05: &str = "https://w3id.org/osd/0.5/device.schema.json";
 
 const LISTS: [&str; 2] = ["sources", "midi_of_sources"];
 
-const EVIDENCE: [&str; 10] = [
+const EVIDENCE: [&str; 11] = [
     "hardware-verified",
     "hardware-observed",
     "software-verified",
@@ -26,6 +26,7 @@ const EVIDENCE: [&str; 10] = [
     "community-re",
     "contributed",
     "test-fixture",
+    "inferred",
 ];
 const PRODUCTS: [&str; 4] = ["electra-preset", "pencilresearch", "knobkraft", "midnam"];
 
@@ -168,7 +169,7 @@ fn a_source_type_named_after_a_product_is_refused_in_0_7_at_the_type() {
 }
 
 #[test]
-fn the_ten_terms_of_evidence_and_the_extensions_are_source_types_of_0_7() {
+fn the_eleven_terms_of_evidence_and_the_extensions_are_source_types_of_0_7() {
     for list in LISTS {
         for word in EVIDENCE.iter().copied().chain(["x-acme-scraped", "x-osd-knobkraft"]) {
             let doc = device_07(list, json!([{"type": word}]));

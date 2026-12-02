@@ -292,7 +292,7 @@ fn profile_0_7() -> Value {
 }
 
 #[test]
-fn a_device_carried_to_0_7_by_a_profile_loses_the_lua_only_its_removed_field_required() {
+fn a_device_carried_to_0_7_by_a_profile_keeps_the_lua_its_reverse_transform_requires() {
     for (table, key, number) in [("cc_params", "cc", 1), ("params", "id", 3)] {
         let mut entries = json!({"entries": [{"osc": "/x", "transform_reverse": "x // 2"}]});
         entries["entries"][0][key] = json!(number);
@@ -305,11 +305,12 @@ fn a_device_carried_to_0_7_by_a_profile_loses_the_lua_only_its_removed_field_req
         d[table] = entries;
         let files = catalogue(vec![("acme/synth", d), ("acme/_profile", profile_0_7())]);
         let r = osd::resolve("acme/synth", &files).unwrap_or_else(|f| panic!("{table}: {f}"));
-        assert_eq!(r.device.capabilities, None, "{table}");
-        assert!(r.capabilities.is_empty() && r.inherited.is_empty(), "{table}: {:?} {:?}", r.capabilities, r.inherited);
+        assert_eq!(r.device.capabilities, Some(vec![Capability::Lua]), "{table}");
+        assert_eq!(r.capabilities, vec![Capability::Lua], "{table}");
         let out = resolved(&files);
         assert_eq!(out["$schema"], address("0.7", "device"), "{table}");
-        assert!(out.get("capabilities").is_none() && out[table]["entries"][0].get("transform_reverse").is_none(), "{table}: {out}");
+        assert_eq!(out["capabilities"], json!(["lua"]), "{table}: {out}");
+        assert_eq!(out[table]["entries"][0]["transform_reverse"], "x // 2", "{table}: {out}");
         osd::read(&out.to_string(), Kind::Device).unwrap_or_else(|f| panic!("{out}: {f}"));
     }
 }
@@ -374,7 +375,6 @@ fn the_rule_that_joins_profiles_of_another_version_cites_every_case_that_holds_i
         "0.7/resolve/profile-0-7-under-a-0-6-device",
         "0.7/resolve/profile-0-6-extending-a-0-7-profile",
         "0.7/resolve/identity-from-a-0-7-profile-programs-from-a-0-6-one",
-        "0.7/resolve/profile-0-7-drops-the-lua-only-a-removed-field-required",
     ]
     .into_iter()
     .filter(|c| !cited.contains(c))

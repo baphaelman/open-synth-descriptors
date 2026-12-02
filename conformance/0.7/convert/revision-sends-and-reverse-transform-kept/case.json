@@ -1,0 +1,66 @@
+{
+  "_about": "The converter keeps `device.revision`, `identity.sends` and `transform_reverse` (of a `cc_params` and of a `params` entry), value unchanged, and the `lua` capability they require.",
+  "convert": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t",
+      "revision": "2"
+    },
+    "capabilities": [
+      "lua"
+    ],
+    "identity": {
+      "reply": [
+        240,
+        126,
+        "any",
+        6,
+        2
+      ],
+      "sends": {
+        "clock": true
+      }
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/a",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                1
+              ]
+            }
+          ],
+          "transform_reverse": "x // 2"
+        }
+      ]
+    },
+    "params": {
+      "get_frame": [
+        240,
+        247
+      ],
+      "set_frame": [
+        240,
+        247
+      ],
+      "value_type": "u7",
+      "entries": [
+        {
+          "osc": "/b",
+          "ways": [
+            {
+              "ctrlType": "sysex",
+              "id": 3
+            }
+          ],
+          "transform_reverse": "x // 2"
+        }
+      ]
+    }
+  }
+}

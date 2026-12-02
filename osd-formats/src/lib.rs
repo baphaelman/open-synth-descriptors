@@ -130,14 +130,19 @@ pub(crate) fn lose_possible_meanings(e: &osd::CcEntry, n: usize, losses: &mut Ve
 
 /// Names in `losses`, each at its field, what no export of the control `/cc_params/entries/{n}`
 /// carries: its possible meanings ([`lose_possible_meanings`]) and what no way of it says
-/// ([`osd::CcEntry::fields_no_way_says`]): of a device before 0.7, a message not fully known and the
+/// ([`osd::CcEntry::fields_no_way_says`]): of a device before 0.7, a message not fully known, the `range` no way takes and the
 /// block beside it. A format is written from the ways and no number is added to complete one.
 pub(crate) fn lose_what_no_export_carries(e: &osd::CcEntry, n: usize, losses: &mut Vec<Loss>) {
     lose_possible_meanings(e, n, losses);
-    losses.extend(e.fields_no_way_says().into_iter().map(|field| Loss {
+    losses.extend(e.fields_no_way_says().iter().map(|field| unsaid_field(n, field)));
+}
+
+/// The loss of `field`, which no way of the control `/cc_params/entries/{n}` says.
+pub(crate) fn unsaid_field(n: usize, field: &str) -> Loss {
+    Loss {
         place: format!("/cc_params/entries/{n}/{field}"),
         reason: "no way of the control says this field (a message not fully known, or the block beside one): it is not written, and no number is added to complete it".to_string(),
-    }));
+    }
 }
 
 /// Why a translation is refused.
@@ -182,17 +187,21 @@ pub fn import(text: &str, format: Format, source: &osd::Source) -> Result<Transl
 }
 
 /// The credit and licence to carry with a file whose format has no place for them: one line per
-/// source of `device`, or none when `lost` does not list `/sources`.
+/// source of `device`, then per entry of its `midi_of_sources` whose line is not already written, or
+/// none when `lost` does not list `/sources`. The entries are those [`export`] reads: of a device
+/// before 0.7, those of its conversion to 0.7.
 pub fn credit_to_carry(device: &osd::Resolved, lost: &[Loss]) -> Vec<String> {
     if !lost.iter().any(|l| l.place == "/sources") {
         return Vec::new();
     }
-    device.device.sources.as_deref().unwrap_or_default().iter().map(credit::source_text).collect()
+    credit::credited(&base::read_form(device).device).into_iter().map(|c| c.line).collect()
 }
 
-/// Writes `device` in `format`.
+/// Writes `device` in `format`. A device before 0.7 is written as its conversion to 0.7 by the chain
+/// of `osd` (`convert_to`), where the places of the losses are read; a message not fully known stays
+/// a loss at its field of `device`. A device the chain refuses is written from its typed form.
 pub fn export(device: &osd::Resolved, format: Format) -> Result<Translated<String>, Fault> {
-    (format.contract().export)(device)
+    base::export(device, format.contract().export)
 }
 
 /// Reads `text`, a file of a format that [`Format::imports_into`] a descriptor, into `base`: the

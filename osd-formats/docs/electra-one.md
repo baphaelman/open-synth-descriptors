@@ -133,7 +133,7 @@ The page declares no free text a person reads for a description or an author (it
 | `pad` | `expects` is `switch`, `momentary` or `trigger`, or `discrete` with 2 positions and no named `values`; a command is a pad. | presetformat, Control, `type` pad |
 | `fader` | Every other control. | presetformat, Control, `type` fader |
 | `group bounds` | A group is a rectangle of whole cells that frames its own controls only; a group spread over two rows begins on a new row, and the next group begins on a new row after it, so no two groups of a page overlap. | presetformat, Group, `bounds` |
-| `credit` | Not written: the preset shows no text for it; `/sources` is in the losses, printed by the command. | presetformat, "Preset", the fields of the document |
+| `credit` | Not written: the preset shows no text for it; `/sources` is in the losses, and `/midi_of_sources` when the device holds it; the command prints the credit to carry, of `sources` then of `midi_of_sources`, a line whose credit is already written is not repeated. | presetformat, "Preset", the fields of the document |
 | `ways` | The first way of the descriptor with a complete binding is written, with its own range, relative when its `transmit` is `relative` (`relcc` for a CC of one number, else `relative: true`); the export never reorders the ways (the order is the writer's). Each way not written, of any kind (a pressure, a bend, a note and a `sysex` way too), is in the losses at `/cc_params/entries/N/ways/M`, naming the way written and the way lost. | presetformat, Message, `type` and `parameterNumber` |
 
 The export writes one device per channel and per value of `contexts.device` of the ways written (see "The devices the export writes"). Control ids and group ids share one id space (page, "How the controller reads a document"): controls take 1 to N, groups the numbers after. A group is written per section and page, its bounds those of its controls.
@@ -276,7 +276,7 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/subscriptions` | lost | the preset carries controls and SysEx messages only |
 | `/custom_commands` | lost | the preset carries controls and SysEx messages only |
 | `/sources` | lost | no field for the credit and the licence |
-| `/midi_of_sources` | lost | the preset carries controls and SysEx messages only |
+| `/midi_of_sources` | lost | no field for the credit and the licence: the credit to carry holds it |
 | `/_coverage` | lost | the preset carries controls and SysEx messages only |
 | `/_*` | lost | no field for a note |
 | `/commands` | conditional | a command whose frame a SysEx template holds is a control of the preset |
@@ -284,8 +284,9 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/device/name` | conditional | the preset name, cut to 20 characters |
 | `/device/vendor` | lost | the preset has no field for it |
 | `/device/osc_prefix` | conditional | no field: carried when it is the prefix the import builds from the name of the preset |
-| `/device/device_id` | lost | the preset has no field for it |
+| `/device/sysex_product_id` | lost | the preset has no field for it |
 | `/device/rate_limit_hz` | lost | the preset has no field for it |
+| `/device/revision` | lost | the preset has no field for it |
 | `/device/kind` | lost | the preset has no field for it |
 | `/device/stands_for` | lost | the preset has no field for it |
 | `/device/fidelity` | lost | the preset has no field for it |
@@ -315,6 +316,7 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/cc_params/entries/N/section` | conditional | the name of the group, cut to 40 characters |
 | `/cc_params/entries/N/expects` | lost | no field: it chooses a pad or a list, which the import does not read back |
 | `/cc_params/entries/N/transform` | lost | the preset holds no script of a descriptor |
+| `/cc_params/entries/N/transform_reverse` | lost | the preset holds no script of a descriptor |
 | `/cc_params/entries/N/role` | lost | no field; its setting names a control without a title |
 | `/cc_params/entries/N/ways` | conditional | a control of the preset sends one message: the first way it can say |
 | `/cc_params/entries/N/readings` | lost | the preset has no field for it |

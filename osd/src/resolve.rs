@@ -60,11 +60,8 @@ pub struct Resolved {
 /// The `device` keys that say which firmware a file is, not how it speaks
 /// MIDI: a file with `midi_of` keeps these and takes the rest from its target
 /// (23.4, section Resolution of `spec/0.6.md`).
-/// From 0.7 `revision` is no field and the keys are `IDENTITY_0_7`: a pair of two files of 0.6 keeps
-/// `revision` among them (a published version does not change).
+/// `revision` stays one of them in 0.7 (the 0.7 keeps it as 0.6 does).
 const IDENTITY: [&str; 5] = ["name", "vendor", "revision", "osc_prefix", "kind"];
-/// The identity keys of a pair of which either file is of 0.7 or later.
-const IDENTITY_0_7: [&str; 4] = ["name", "vendor", "osc_prefix", "kind"];
 
 /// Route lists a `midi_of` file may add to its target's, by OSC address
 /// (23.5, 23.7, 23.9; section Resolution of `spec/0.6.md`).
@@ -92,7 +89,8 @@ const PROFILE_DEPTH: usize = 8;
 /// name another, up to `MIDI_OF_DEPTH` links and never in a circle. The
 /// file may add routes of its own (`OWN_LISTS`, the `entries` of
 /// `OWN_TABLES`), appended to the target's, its own winning on the same
-/// OSC address; its own `OWN_BLOCKS` replace the target's, and from 0.7 it names
+/// OSC address; from 0.7 its `midi_in` adds the types its target's lacks, after
+/// them; its own `OWN_BLOCKS` replace the target's, and from 0.7 it names
 /// `role_vocabulary` for the roles of its own routes: the state of its target, or any when the
 /// target names none. The two files may
 /// be of two versions: the older text is converted to the newer one's version
@@ -242,9 +240,9 @@ fn follow(id: &str, text: Value, asked: Version, files: &dyn Files, chain: &mut 
     if maker_of(id) != Some(parts[0]) {
         return Err(link(FaultKind::BadValue, "names another maker's driver"));
     }
-    let allowed = |k: &str| k.starts_with('_') || ["$schema", "device", "midi_of"].contains(&k) || (k == "sources" && text_07)
+    let allowed = |k: &str| k.starts_with('_') || ["$schema", "device", "midi_of"].contains(&k) || (["sources", "midi_in"].contains(&k) && text_07)
         || (from_06 && k == "capabilities") || OWN_LISTS.contains(&k) || OWN_TABLES.contains(&k) || OWN_BLOCKS.contains(&k);
-    let targets_own = |own: &str| fault(FaultKind::UnknownField, At::Key(&At::Root, own).pointer(), format!("{own} is the target's (a midi_of file adds routes only)"));
+    let targets_own = |own: &str| fault(FaultKind::UnknownField, At::Key(&At::Root, own).pointer(), format!("{own} is the target's (a midi_of file adds to it, never redeclares it)"));
     // `role_vocabulary` waits for the target: another state than its own is refused as such (23.35),
     // and a file before 0.7 may not name one at all (23.9).
     if let Some(own) = text.as_object().and_then(|o| o.keys().find(|k| *k != "role_vocabulary" && !allowed(k))) {
@@ -271,7 +269,6 @@ fn follow(id: &str, text: Value, asked: Version, files: &dyn Files, chain: &mut 
     // The older of the two texts is carried to the newer one's version before
     // they are joined (the target as it is followed, the file after that).
     let own_version = version_of(&doc);
-    let target_text_version = version_of(&out);
     chain.push(id.to_string());
     if chain.iter().any(|p| p == tid) {
         return Err(link(FaultKind::LinkCycle, "the links come back to this file (a circle)"));
@@ -331,15 +328,21 @@ fn follow(id: &str, text: Value, asked: Version, files: &dyn Files, chain: &mut 
         if k == "$schema" {
             // Both texts are of one version by now (the older was converted): the target's stands.
         } else if k == "device" {
-            // The rule follows the declared version of the pair, read before the conversion
-            // that removes `revision` made the two texts one version.
-            let keys: &[&str] = if own_version.max(target_text_version) >= Version::V0_7 { &IDENTITY_0_7 } else { &IDENTITY };
-            for &key in keys {
+            for key in IDENTITY {
                 match v.get(key) {
                     Some(x) => { device[key] = x.clone(); }
                     None => { device.as_object_mut().map(|d| d.remove(key)); }
                 }
             }
+        } else if k == "midi_in" {
+            // The target's types, then those of the file it lacks: a join, which removes none (23.9).
+            let mut types = match obj.remove(k) { Some(Value::Array(a)) => a, _ => Vec::new() };
+            for t in v.as_array().into_iter().flatten() {
+                if !types.contains(t) {
+                    types.push(t.clone());
+                }
+            }
+            obj.insert(k.clone(), Value::Array(types));
         } else if OWN_LISTS.contains(&k.as_str()) {
             let base = match obj.get_mut(k).map(Value::take) { Some(Value::Array(a)) => a, _ => Vec::new() };
             obj.insert(k.clone(), Value::Array(merge(base, entries_of(&doc, k))));

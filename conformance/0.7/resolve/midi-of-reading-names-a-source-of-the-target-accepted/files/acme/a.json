@@ -16,7 +16,6 @@
       "osc": "/dump",
       "readings": [
         {
-          "state": "valid",
           "firmware": "1.2",
           "source": "manual"
         }

@@ -1,0 +1,38 @@
+{
+  "_about": "A `transform_reverse` on a `params` entry is a field of 0.7 as it is of 0.6; it holds Lua, so `capabilities` declares `lua`.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "capabilities": [
+      "lua"
+    ],
+    "device": {
+      "name": "S",
+      "osc_prefix": "/s"
+    },
+    "params": {
+      "get_frame": [
+        240,
+        247
+      ],
+      "set_frame": [
+        240,
+        247
+      ],
+      "value_type": "u7",
+      "entries": [
+        {
+          "osc": "/b",
+          "ways": [
+            {
+              "ctrlType": "sysex",
+              "id": 3
+            }
+          ],
+          "transform": "x * 2",
+          "transform_reverse": "x // 2"
+        }
+      ]
+    }
+  }
+}

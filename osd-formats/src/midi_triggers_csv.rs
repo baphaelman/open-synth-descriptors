@@ -223,13 +223,13 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     }
     let mut losses = Vec::new();
     let mut out = csv::line(&HEADER);
-    gone(&mut losses, "/sources".to_string(), "the CSV has no column for the credit or the licence of the sources");
+    gone(&mut losses, "/sources".to_string(), NO_CREDIT_PLACE);
 
     let info = &d.device;
     for (pointer, present) in [
         ("/device/revision", info.revision.is_some()),
         ("/identity/manufacturerId", d.identity.as_ref().is_some_and(|i| i.manufacturer_id.is_some())),
-        ("/device/device_id", info.device_id.is_some()),
+        ("/device/sysex_product_id", info.sysex_product_id.is_some()),
         ("/device/rate_limit_hz", info.rate_limit_hz.is_some()),
         ("/device/kind", info.kind.is_some()),
         ("/device/transport", info.transport.is_some()),
@@ -315,6 +315,9 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     Ok(Translated { value: out, lost: losses })
 }
 
+/// Why the credit, of `sources` and of `midi_of_sources`, is lost.
+const NO_CREDIT_PLACE: &str = "the CSV has no column for the credit or the licence of the sources";
+
 /// Why a field the CSV read back does not give is lost.
 fn why_not_back(pointer: &str, added: bool) -> String {
     let reason = match pointer.rsplit('/').next().unwrap_or_default() {
@@ -322,6 +325,7 @@ fn why_not_back(pointer: &str, added: bool) -> String {
         "osc" => "the CSV has no column for the address: the import builds it from the section and the sound",
         "osc_prefix" => "the CSV has no column for the prefix: the import builds it from the name of the device",
         "name" | "vendor" if pointer.starts_with("/device/") => "the CSV says it on the rows of its triggers: the import does not give it back",
+        _ if pointer == "/midi_of_sources" => NO_CREDIT_PLACE,
         _ if added => "the import of the CSV adds it: the descriptor given does not hold it",
         _ => "the CSV has no column for it",
     };

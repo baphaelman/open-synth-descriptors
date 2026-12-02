@@ -1,5 +1,5 @@
 /device/osc_prefix	the CSV has no column for the prefix: the import builds it from the name of the device
-/device/device_id	the CSV has no column for it
+/device/sysex_product_id	the CSV has no column for it
 /device/rate_limit_hz	the CSV has no column for it
 /device/_a~1b~0c	the CSV has no column for it
 /device/_zz	the CSV has no column for it

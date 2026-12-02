@@ -16,7 +16,6 @@ use std::path::PathBuf;
 struct Found {
     controls: usize,
     exact_duplicates: Vec<String>,
-    cc_lsb_equal_to_cc: Vec<String>,
     failures: Vec<String>,
 }
 
@@ -31,7 +30,8 @@ fn source_messages(entry: &Value) -> Messages {
         let range = from.get("range").cloned();
         let number = |k: &str| from.get(k).and_then(Value::as_i64);
         if let Some(cc) = number("cc") {
-            let index = match number("cc_lsb") {
+            // A `cc_lsb` equal to its `cc` names no second message.
+            let index = match number("cc_lsb").filter(|lsb| *lsb != cc) {
                 Some(lsb) => json!([cc, lsb]),
                 None => json!([cc]),
             };
@@ -137,9 +137,6 @@ fn check(dir: &Folder) -> Found {
                 let at = f.pointer.strip_prefix("/cc_params/entries/").and_then(|p| p.split('/').next()?.parse::<usize>().ok());
                 let entry = at.and_then(|n| input.get(n).map(|e| (n, e)));
                 match entry {
-                    Some((_, e)) if e.get("cc").is_some() && e.get("cc") == e.get("cc_lsb") => {
-                        found.cc_lsb_equal_to_cc.push(format!("{id}: {f}"));
-                    }
                     Some((n, e)) if input[..n].contains(e) => found.exact_duplicates.push(format!("{id}: {f}")),
                     _ => found.failures.push(format!("{id}: refused: {f}")),
                 }
@@ -160,8 +157,6 @@ fn every_control_of_the_catalogue_is_found_in_0_7_as_a_control_or_a_possible_mea
     let mut shown = std::io::stderr();
     writeln!(shown, "{} controls found; {} files refused for an exact duplicate:", found.controls, found.exact_duplicates.len()).unwrap();
     found.exact_duplicates.iter().for_each(|f| writeln!(shown, "  {f}").unwrap());
-    writeln!(shown, "{} files refused for a cc_lsb equal to its cc:", found.cc_lsb_equal_to_cc.len()).unwrap();
-    found.cc_lsb_equal_to_cc.iter().for_each(|f| writeln!(shown, "  {f}").unwrap());
     assert!(found.controls > 0, "no control in the catalogue");
     report("controls lost or files refused", found.failures);
 }
@@ -190,20 +185,21 @@ fn a_catalogue_of_shared_messages_keeps_every_control_and_names_apart_the_refuse
     let (_guard, dir) = catalogue_of(&[("acme/groups", groups), ("acme/old", old), ("acme/duplicate", duplicate), ("acme/lsb", lsb)]);
     let found = check(&dir);
     report("controls lost or files refused", found.failures.clone());
-    assert_eq!(found.controls, 12, "{found:?}");
+    assert_eq!(found.controls, 13, "{found:?}");
     let ids = |list: &[String]| list.iter().map(|f| f.split(':').next().unwrap().to_string()).collect::<Vec<_>>();
     assert_eq!(ids(&found.exact_duplicates), ["acme/duplicate"], "{found:?}");
-    assert_eq!(ids(&found.cc_lsb_equal_to_cc), ["acme/lsb"], "{found:?}");
 }
 
 #[test]
 fn the_catalogue_check_fails_on_any_other_refusal_of_a_claim() {
     let twice = json!({"$schema": "https://w3id.org/osd/0.6/device.schema.json", "device": {"name": "T", "osc_prefix": "/t"},
         "cc_params": {"entries": [{"osc": "/a", "cc": 1}, {"osc": "/b", "cc": 1}]}});
-    let (_guard, dir) = catalogue_of(&[("acme/twice", twice)]);
+    let beyond = json!({"$schema": "https://w3id.org/osd/0.6/device.schema.json", "device": {"name": "T", "osc_prefix": "/t"},
+        "cc_params": {"entries": [{"osc": "/a", "cc": 32, "cc_lsb": 32, "default": 200}]}});
+    let (_guard, dir) = catalogue_of(&[("acme/beyond", beyond), ("acme/twice", twice)]);
     let found = check(&dir);
-    assert_eq!(found.failures.len(), 1, "{found:?}");
-    assert!(found.exact_duplicates.is_empty() && found.cc_lsb_equal_to_cc.is_empty(), "{found:?}");
+    assert_eq!(found.failures.len(), 2, "{found:?}");
+    assert!(found.exact_duplicates.is_empty(), "{found:?}");
 }
 
 #[test]

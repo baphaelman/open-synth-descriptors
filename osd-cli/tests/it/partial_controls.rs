@@ -48,7 +48,7 @@ const CC: [&str; 1] = ["/cc_params/entries/1"];
 
 /// The line of a control to be completed, `asked` being the file or the id the word was given.
 fn lines(asked: &str, pointers: &[&str]) -> Vec<String> {
-    pointers.iter().map(|p| format!("{asked}: warning at \"{p}\": the control gives no message: it is to be completed")).collect()
+    pointers.iter().map(|p| format!("{asked}: warning at \"{p}\": the control gives no message fully known: it is to be completed")).collect()
 }
 
 /// The warning lines of the error output, which holds the losses of a word too.
@@ -63,6 +63,16 @@ fn validate_prints_one_line_per_control_without_a_message_says_ok_and_exits_0() 
     assert_eq!(run.code, 0, "{:?}", run.stderr);
     assert_eq!(run.stdout, format!("{file}: ok\n"));
     assert_eq!(run.stderr.lines().collect::<Vec<_>>(), lines(&file, &BOTH));
+}
+
+#[test]
+fn validate_says_a_control_of_one_nrpn_number_gives_no_message_fully_known() {
+    let mut doc = device_06();
+    doc["cc_params"]["entries"][1] = json!({"osc": "/bank", "nrpn_msb": 1, "value_bits": 7});
+    let (_dir, file) = with_file("d.json", &doc.to_string());
+    let run = osd(&["validate", &file]);
+    assert_eq!(run.code, 0, "{:?}", run.stderr);
+    assert_eq!(run.stderr.lines().collect::<Vec<_>>(), lines(&file, &CC));
 }
 
 #[test]

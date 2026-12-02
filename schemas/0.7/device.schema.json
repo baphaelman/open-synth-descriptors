@@ -20,7 +20,8 @@
       {
         "properties": {
           "cc_params": {
-            "properties": { "entries": { "contains": { "required": ["role"] } } },
+            "description": "The table of controls, here tested for a role: a descriptor with a role names its state in role_vocabulary (5.1).",
+            "properties": { "entries": { "description": "The controls of the table, here tested for a role, which requires role_vocabulary (5.1).", "contains": { "required": ["role"] } } },
             "required": ["entries"]
           }
         },
@@ -29,7 +30,8 @@
       {
         "properties": {
           "params": {
-            "properties": { "entries": { "contains": { "required": ["role"] } } },
+            "description": "The table of parameters, here tested for a role: a descriptor with a role names its state in role_vocabulary (5.1).",
+            "properties": { "entries": { "description": "The parameters of the table, here tested for a role, which requires role_vocabulary (5.1).", "contains": { "required": ["role"] } } },
             "required": ["entries"]
           }
         },
@@ -45,10 +47,12 @@
       "if": {
         "properties": {
           "identity": {
+            "description": "The identity of the device, here tested for a firmware read by a Lua script (21.1).",
             "properties": {
               "firmware": {
+                "description": "The firmware of the identity, here tested for the decode lua (21.1).",
                 "type": "object",
-                "properties": { "decode": { "const": "lua" } },
+                "properties": { "decode": { "description": "The decode lua: a Lua script reads the firmware version (21.1).", "const": "lua" } },
                 "required": ["decode"]
               }
             },
@@ -58,7 +62,7 @@
         "required": ["identity"]
       },
       "then": {
-        "properties": { "capabilities": { "contains": { "const": "lua" } } },
+        "properties": { "capabilities": { "description": "The capabilities hold lua when a field holds Lua (21.1).", "contains": { "const": "lua" } } },
         "required": ["capabilities"]
       }
     },
@@ -68,7 +72,7 @@
         "not": { "required": ["midi_of"] }
       },
       "then": {
-        "properties": { "params": { "required": ["get_frame", "set_frame", "value_type"] } }
+        "properties": { "params": { "description": "get_frame, set_frame and value_type are required, except in a file with midi_of, which takes them from its target (23.6).", "required": ["get_frame", "set_frame", "value_type"] } }
       }
     },
     {
@@ -76,15 +80,17 @@
         "required": ["cc_params"],
         "properties": {
           "cc_params": {
+            "description": "The table of controls, here tested for a role in a possible meaning (5.3.9).",
             "type": "object",
             "required": ["entries"],
             "properties": {
               "entries": {
+                "description": "The controls of the table, here tested for a role in a possible meaning (5.3.9).",
                 "type": "array",
                 "contains": {
                   "type": "object",
                   "required": ["possible_meanings"],
-                  "properties": { "possible_meanings": { "type": "array", "contains": { "type": "object", "required": ["role"] } } }
+                  "properties": { "possible_meanings": { "description": "The possible meanings of a control, here tested for a role, which requires role_vocabulary (5.3.9).", "type": "array", "contains": { "type": "object", "required": ["role"] } } }
                 }
               }
             }
@@ -96,9 +102,11 @@
   ],
   "properties": {
     "$schema": {
+      "description": "The address of the 0.7 schema of the kind device that the descriptor names, https://w3id.org/osd/0.7/device.schema.json (5.4).",
       "const": "https://w3id.org/osd/0.7/device.schema.json"
     },
     "device": {
+      "description": "The device itself: its identity, its kind and what a virtual instrument stands for (5.2, 20).",
       "$ref": "#/$defs/device"
     },
     "capabilities": {
@@ -125,6 +133,7 @@
         "type": "object",
         "properties": {
           "values": {
+            "description": "The values of the dimension, a list of objects with an id and an optional channel (5.3.3).",
             "type": "array",
             "items": {
               "type": "object",
@@ -173,12 +182,14 @@
       "description": "What the device can receive from another, in the words of the ResourceList of MIDI 2.0 Property Exchange (resource, canSet, mediaTypes): each resource names the format that produces its content (export) and, for a device that does not speak Property Exchange, the way it arrives by (via)."
     },
     "identity": {
+      "description": "How to recognise the device and its firmware (5.2, 6.3).",
       "$ref": "#/$defs/identity"
     },
     "programs": {
       "type": "object",
       "properties": {
         "profile": {
+          "description": "The profile of the maker whose programs block this one completes (23.24, 23.28).",
           "type": "string"
         },
         "selects": {
@@ -207,6 +218,7 @@
           "description": "What a program change selects: the sound kind's list, or an extension x-<registrant>-<term> (read as a plain recall)."
         },
         "program_change": {
+          "description": "When false, no Program Change is sent to recall a program: before and after do the recall on their own (5.3.12).",
           "type": ["boolean", "null"]
         },
         "requires": {
@@ -217,6 +229,7 @@
           "description": "Settings on the device needed first, as its manual names them."
         },
         "banks": {
+          "description": "The banks of programs of the device (5.3.12).",
           "type": ["array", "null"],
           "items": {
             "$ref": "#/$defs/bank"
@@ -242,6 +255,7 @@
           "description": "A Lua script that writes the recall itself, in place of before, the bank select, the program change and after: it reads ctx (channel, dev, family, member, bank, bank_name, msb, lsb, program, index, number) and returns the messages, a list of lists of bytes. Requires the lua capability."
         },
         "delay_ms": {
+          "description": "The one pause, in milliseconds, between the messages of a recall; absent, it counts as zero (18).",
           "type": ["integer", "null"],
           "minimum": 0
         },
@@ -249,6 +263,7 @@
           "type": ["object", "null"],
           "properties": {
             "kind": {
+              "description": "How the current sound is taken from the device: none (it cannot be), request (the device sends it when the request message, or its script, is sent), edit_buffer (it sends the sound it is playing, with no request written here) or manual (only when the person starts the dump on the device) (21.1).",
               "enum": [
                 "none",
                 "request",
@@ -285,6 +300,7 @@
           "description": "How the current sound is taken from it."
         },
         "notes": {
+          "description": "A free text about the programs, for people (5.3.12).",
           "type": ["string", "null"]
         }
       },
@@ -300,6 +316,7 @@
       "type": "object",
       "properties": {
         "header": {
+          "description": "The SysEx header of the device, a list of bytes (8.1).",
           "type": "array",
           "items": {
             "type": "integer",
@@ -326,6 +343,7 @@
           "description": "MIDI channel, 0-15 (channel 1 is 0)."
         },
         "entries": {
+          "description": "The controls of the device, each reached by its ways (5.3.3).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/cc_entry"
@@ -361,6 +379,7 @@
           "description": "A message, byte by byte."
         },
         "value_type": {
+          "description": "The encoding of the value of the parameters of the block when it is set: u7, u14 or s32 (5.3.11).",
           "enum": [
             "u7",
             "u14",
@@ -368,6 +387,7 @@
           ]
         },
         "entries": {
+          "description": "The parameters of the device, each reached by its ways of kind sysex (5.3.3).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/param_entry"
@@ -396,6 +416,7 @@
       "type": "object",
       "properties": {
         "entries": {
+          "description": "The drum and sample sounds fired by a note (5.2).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/trigger"
@@ -446,7 +467,7 @@
       },
       "uniqueItems": true,
       "x-osd-extension": "osc-bridge",
-      "description": "osc-bridge extension: the MIDI messages the device sends while played and that are reported, each at the OSC address the specification fixes, under the device's prefix; what follows the space are the OSC arguments, in this order. note_on: /note/on {note} {velocity} {channel}. note_off: /note/off {note} {velocity} {channel}. cc: /cc/{num} {value} {channel}. pitchbend: /pitchbend {value_u14} {channel}. aftertouch: /aftertouch {value} {channel}. poly_aftertouch: /poly_aftertouch {note} {value} {channel}. program_change: /program_change {program} {channel}. An empty list reports nothing."
+      "description": "osc-bridge extension: the MIDI messages the device sends while played and that are reported, each at the OSC address the specification fixes, under the device's prefix; what follows the space are the OSC arguments, in this order. note_on: /note/on {note} {velocity} {channel}. note_off: /note/off {note} {velocity} {channel}. cc: /cc/{num} {value} {channel}. pitchbend: /pitchbend {value_u14} {channel}. aftertouch: /aftertouch {value} {channel}. poly_aftertouch: /poly_aftertouch {note} {value} {channel}. program_change: /program_change {program} {channel}. An empty list reports nothing. In a file with midi_of, the list adds its types to those of the target: the resolved list holds the target's types, then those of the file that the target lacks, and an empty list adds nothing."
     },
     "replies": {
       "type": "array",
@@ -461,11 +482,13 @@
         "type": "object",
         "properties": {
           "on": {
+            "description": "When the one-shot message of the subscription is sent; startup is its only value (5.3.11).",
             "enum": [
               "startup"
             ]
           },
           "forward": {
+            "description": "The OSC message of the subscription; its address is forward.path (9.1).",
             "$ref": "#/$defs/forward"
           }
         },
@@ -497,12 +520,14 @@
             "x-osd-extension": "osc-bridge"
           },
           "profile": {
+            "description": "osc-bridge extension: the behaviour of the bridge that a custom command takes: default, or preset_ingest for a command that loads a whole preset (21.1).",
             "enum": [
               "default",
               "preset_ingest"
             ]
           },
           "wrap_sysex": {
+            "description": "When true, the bytes the script returns are wrapped in F0 … F7 (5.3.11).",
             "type": "boolean"
           }
         },
@@ -560,7 +585,7 @@
             "coding": { "enum": ["mcoded7", "msb_first_7in8"], "description": "How the bytes of a chunk are coded in 7 bits in the message: mcoded7 (Mcoded7, M2-103-UM v1.2, 6.1.7: the signs of a group of seven bytes first, the first byte's sign at bit 6); msb_first_7in8, the coding of sound_transfers (a byte of the high bits, the sign of byte k at bit k, then 7 bytes of 7 bits). A coding takes the name of its bit order, never of a device. The write step only." }
           },
           "dependentRequired": { "reply": ["reply_timeout_ms"], "reply_timeout_ms": ["reply"] },
-          "if": { "required": ["step"], "properties": { "step": { "const": "write" } } },
+          "if": { "required": ["step"], "properties": { "step": { "description": "The step write (11.2).", "const": "write" } } },
           "then": { "required": ["chunk_bytes", "coding"] },
           "else": { "properties": { "chunk_bytes": false, "coding": false } }
         },
@@ -573,7 +598,7 @@
               "type": "object",
               "required": ["text"],
               "additionalProperties": false,
-              "properties": { "text": { "type": "string", "pattern": "^[ -~]+$" } }
+              "properties": { "text": { "description": "Printable ASCII, written as its bytes (11.2).", "type": "string", "pattern": "^[ -~]+$" } }
             },
             {
               "title": "file",
@@ -582,8 +607,8 @@
               "required": ["file"],
               "additionalProperties": false,
               "properties": {
-                "file": { "enum": ["path", "size", "offset", "chunk_size", "chunk"] },
-                "as": { "const": "decimal" }
+                "file": { "description": "What of the file is written: its path, its size, the offset of the chunk, the size of the chunk or the chunk itself (11.2).", "enum": ["path", "size", "offset", "chunk_size", "chunk"] },
+                "as": { "description": "decimal: the number is written as its ASCII digits; without as, as 4 bytes of 7 bits, the most significant first (11.2).", "const": "decimal" }
               }
             },
             {
@@ -593,8 +618,8 @@
               "required": ["captured"],
               "additionalProperties": false,
               "properties": {
-                "captured": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
-                "as": { "const": "decimal" }
+                "captured": { "description": "The name of a capture_json of the reply of the open step, whose value is written (11.2).", "type": "string", "pattern": "^[A-Za-z0-9_]+$" },
+                "as": { "description": "decimal: the captured value is written as its ASCII digits (11.2).", "const": "decimal" }
               }
             }
           ]
@@ -608,7 +633,7 @@
               "type": "object",
               "required": ["capture_json"],
               "additionalProperties": false,
-              "properties": { "capture_json": { "type": "string", "pattern": "^[A-Za-z0-9_]+$" } }
+              "properties": { "capture_json": { "description": "The key of a JSON text reply whose value is kept under that name: a name, no expression (11.2).", "type": "string", "pattern": "^[A-Za-z0-9_]+$" } }
             }
           ]
         }
@@ -646,6 +671,7 @@
           "additionalProperties": false,
           "properties": {
             "file_write": {
+              "description": "The way the content arrives by on a device that does not speak Property Exchange: a path, carried_by sysex and, optionally, the steps that write the file (11.1, 11.2).",
               "type": "object",
               "required": ["path"],
               "additionalProperties": false,
@@ -716,6 +742,7 @@
           "description": "The message recognised, one element per byte: the message is as long as this list."
         },
         "elements": {
+          "description": "The elements of the transfer: the data, and optionally the name and the transport parts (10.1).",
           "$ref": "#/$defs/sound_elements"
         },
         "count": {
@@ -743,7 +770,7 @@
       },
       "additionalProperties": false,
       "if": {
-        "properties": { "carries": { "const": "bank" } },
+        "properties": { "carries": { "description": "The value bank, for which count and stride are given (10.1).", "const": "bank" } },
         "required": ["carries"]
       },
       "then": {
@@ -799,27 +826,35 @@
       "required": ["data"],
       "properties": {
         "data": {
+          "description": "The sound itself, what makes it; required, and the only element that enters its identity (10.1, 10.3).",
           "$ref": "#/$defs/sound_data_element"
         },
         "name": {
+          "description": "The name of the sound, optional: by positions of the message, by a script or inside the data; it does not enter the identity (10.1, 10.3).",
           "$ref": "#/$defs/sound_name_element"
         },
         "channel": {
+          "description": "The channel, a transport part: it does not enter the identity of the sound (10.1, 10.3).",
           "$ref": "#/$defs/sound_element"
         },
         "device_number": {
+          "description": "The device number, a transport part: it does not enter the identity of the sound (10.1, 10.3).",
           "$ref": "#/$defs/sound_element"
         },
         "header": {
+          "description": "The header, a transport part: it does not enter the identity of the sound (10.1, 10.3).",
           "$ref": "#/$defs/sound_element"
         },
         "checksum": {
+          "description": "The checksum, a transport part: it does not enter the identity of the sound (10.1, 10.3).",
           "$ref": "#/$defs/sound_element"
         },
         "bank_number": {
+          "description": "The bank number, a transport part: it does not enter the identity of the sound (10.1, 10.3).",
           "$ref": "#/$defs/sound_element"
         },
         "program_number": {
+          "description": "The program number, a transport part: it does not enter the identity of the sound (10.1, 10.3).",
           "$ref": "#/$defs/sound_element"
         }
       },
@@ -876,6 +911,7 @@
           "required": ["in_data"],
           "properties": {
             "in_data": {
+              "description": "The place of the name in the data unpacked, counted in bytes from 0, whatever the packing (10.1).",
               "type": "object",
               "required": ["from", "length"],
               "properties": {
@@ -1001,7 +1037,7 @@
       "required": ["capture"],
       "additionalProperties": false,
       "properties": {
-        "capture": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+        "capture": { "description": "The name of a capture, written [A-Za-z_][A-Za-z0-9_]*: the segment stands for the part of the address that this name keeps (9.1).", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
       },
       "description": "A capture in an address: the part of the address that takes the value of the field of this name."
     },
@@ -1090,7 +1126,7 @@
           "type": "object",
           "required": ["arg"],
           "additionalProperties": false,
-          "properties": { "arg": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
+          "properties": { "arg": { "description": "The name of the argument of the command, whose value is taken (9.2).", "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" } },
           "description": "The value of an argument of the command."
         },
         { "$ref": "#/$defs/capture_segment" }
@@ -1107,8 +1143,8 @@
           "required": ["arg"],
           "additionalProperties": false,
           "properties": {
-            "arg": { "type": "string" },
-            "encoding": { "enum": ["u14_msb", "u14_lsb", "s32", "ascii", "bytes"] }
+            "arg": { "description": "The name of the argument of the command, one 7-bit byte (8.1).", "type": "string" },
+            "encoding": { "description": "How the argument is written: u14_msb, u14_lsb, s32, ascii or bytes (8.1).", "enum": ["u14_msb", "u14_lsb", "s32", "ascii", "bytes"] }
           }
         },
         {
@@ -1117,8 +1153,8 @@
           "required": ["arg", "add"],
           "additionalProperties": false,
           "properties": {
-            "arg": { "type": "string" },
-            "add": { "type": "integer", "minimum": 0, "maximum": 127 }
+            "arg": { "description": "The name of the argument of the command to which the number is added (8.1).", "type": "string" },
+            "add": { "description": "The number, 0 to 127, added to the argument, wrapping on 7 bits: (v + n) & 0x7F (8.1).", "type": "integer", "minimum": 0, "maximum": 127 }
           }
         },
         {
@@ -1128,7 +1164,7 @@
           "required": ["device_id"],
           "additionalProperties": false,
           "properties": {
-            "device_id": { "const": true }
+            "device_id": { "description": "true: the device id, by the rule identity.device_id with its default value (8.1).", "const": true }
           }
         },
         {
@@ -1138,8 +1174,8 @@
           "required": ["identity"],
           "additionalProperties": false,
           "properties": {
-            "identity": { "enum": ["family", "member"] },
-            "index": { "type": "integer", "minimum": 0, "maximum": 255 }
+            "identity": { "description": "family or member: all the bytes of the model (8.1).", "enum": ["family", "member"] },
+            "index": { "description": "The byte n of the family or of the member, alone (8.1).", "type": "integer", "minimum": 0, "maximum": 255 }
           }
         },
         {
@@ -1149,9 +1185,9 @@
           "required": ["checksum", "from"],
           "additionalProperties": false,
           "properties": {
-            "checksum": { "enum": ["twos7", "sum7", "xor7"] },
-            "from": { "type": "integer", "minimum": 0, "maximum": 65535 },
-            "length": { "type": "integer", "minimum": 1, "maximum": 65535 }
+            "checksum": { "description": "The checksum algorithm: twos7 (Roland), sum7 (Waldorf) or xor7 (Fractal) (8.1).", "enum": ["twos7", "sum7", "xor7"] },
+            "from": { "description": "The offset of the first byte summed, F0 being 0 (8.1).", "type": "integer", "minimum": 0, "maximum": 65535 },
+            "length": { "description": "The number of bytes summed, which bounds the sum (8.1).", "type": "integer", "minimum": 1, "maximum": 65535 }
           }
         }
       ]
@@ -1186,7 +1222,7 @@
           "required": ["capture"],
           "additionalProperties": false,
           "properties": {
-            "capture": { "type": "string" }
+            "capture": { "description": "The name under which the byte read is kept, where a message is recognised (8.1).", "type": "string" }
           }
         },
         {
@@ -1204,7 +1240,7 @@
           "type": "object",
           "required": ["arg"],
           "additionalProperties": false,
-          "properties": { "arg": { "type": "string" } }
+          "properties": { "arg": { "description": "The name of an argument of the command, whose value the expression takes (8.2).", "type": "string" } }
         },
         { "$ref": "#/$defs/expr_op" }
       ]
@@ -1225,6 +1261,7 @@
           "additionalProperties": false,
           "properties": {
             "if": {
+              "description": "A list of three expressions: the condition, the value when it is not 0, the value otherwise (8.2).",
               "type": "array",
               "minItems": 3,
               "maxItems": 3,
@@ -1234,13 +1271,13 @@
         }
       ]
     },
-    "expr_binary_add": { "type": "object", "required": ["add"], "additionalProperties": false, "properties": { "add": { "$ref": "#/$defs/expr_pair" } } },
-    "expr_binary_sub": { "type": "object", "required": ["sub"], "additionalProperties": false, "properties": { "sub": { "$ref": "#/$defs/expr_pair" } } },
-    "expr_binary_mul": { "type": "object", "required": ["mul"], "additionalProperties": false, "properties": { "mul": { "$ref": "#/$defs/expr_pair" } } },
-    "expr_binary_gt": { "type": "object", "required": ["gt"], "additionalProperties": false, "properties": { "gt": { "$ref": "#/$defs/expr_pair" } } },
-    "expr_binary_lt": { "type": "object", "required": ["lt"], "additionalProperties": false, "properties": { "lt": { "$ref": "#/$defs/expr_pair" } } },
-    "expr_binary_eq": { "type": "object", "required": ["eq"], "additionalProperties": false, "properties": { "eq": { "$ref": "#/$defs/expr_pair" } } },
-    "expr_binary_ne": { "type": "object", "required": ["ne"], "additionalProperties": false, "properties": { "ne": { "$ref": "#/$defs/expr_pair" } } },
+    "expr_binary_add": { "type": "object", "required": ["add"], "additionalProperties": false, "properties": { "add": { "description": "add: a list of two expressions, summed; the result is clamped to 0..127 (8.2).", "$ref": "#/$defs/expr_pair" } } },
+    "expr_binary_sub": { "type": "object", "required": ["sub"], "additionalProperties": false, "properties": { "sub": { "description": "sub: a list of two expressions, the second taken from the first; the result is clamped to 0..127 (8.2).", "$ref": "#/$defs/expr_pair" } } },
+    "expr_binary_mul": { "type": "object", "required": ["mul"], "additionalProperties": false, "properties": { "mul": { "description": "mul: a list of two expressions, multiplied; the result is clamped to 0..127 (8.2).", "$ref": "#/$defs/expr_pair" } } },
+    "expr_binary_gt": { "type": "object", "required": ["gt"], "additionalProperties": false, "properties": { "gt": { "description": "gt: a list of two expressions, 1 when the first is greater than the second, 0 otherwise (8.2).", "$ref": "#/$defs/expr_pair" } } },
+    "expr_binary_lt": { "type": "object", "required": ["lt"], "additionalProperties": false, "properties": { "lt": { "description": "lt: a list of two expressions, 1 when the first is lower than the second, 0 otherwise (8.2).", "$ref": "#/$defs/expr_pair" } } },
+    "expr_binary_eq": { "type": "object", "required": ["eq"], "additionalProperties": false, "properties": { "eq": { "description": "eq: a list of two expressions, 1 when they are equal, 0 otherwise (8.2).", "$ref": "#/$defs/expr_pair" } } },
+    "expr_binary_ne": { "type": "object", "required": ["ne"], "additionalProperties": false, "properties": { "ne": { "description": "ne: a list of two expressions, 1 when they differ, 0 otherwise (8.2).", "$ref": "#/$defs/expr_pair" } } },
     "expr_pair": {
       "type": "array",
       "minItems": 2,
@@ -1255,14 +1292,20 @@
           "description": "The model's name, as its maker writes it."
         },
         "vendor": {
+          "description": "The vendor of the device; a {\"variable\": \"vendor\"} of a file path takes it (11.1).",
           "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "description": "The version this file describes (firmware or document); 0.7 keeps it as 0.6 had it (5.3.2)."
         },
         "osc_prefix": {
           "type": "string",
           "pattern": "^/",
           "description": "The device's own address prefix (/minilogue)."
         },
-        "device_id": {
+        "sysex_product_id": {
+          "description": "The bytes that name the product in the SysEx header of the device, after the maker's id (identity.manufacturerId), not necessarily right after it. Not the unit number of MIDI (identity.device_id), and neither deduced from sysex.header nor composing it (5.3.5).",
           "type": "array",
           "items": {
             "type": "integer",
@@ -1276,6 +1319,7 @@
           "description": "Most messages a second the device takes; 0: no limit known."
         },
         "kind": {
+          "description": "hardware or software; a software device that stands for a device of the catalogue says so by stands_for (20).",
           "enum": [
             "hardware",
             "software"
@@ -1350,7 +1394,7 @@
         "stands_for": {
           "required": ["kind"],
           "properties": {
-            "kind": { "const": "software" }
+            "kind": { "description": "The kind software: only a software device gives stands_for (20).", "const": "software" }
           }
         }
       }
@@ -1384,9 +1428,10 @@
         },
         "script": {
           "type": ["string", "null"],
-          "description": "A Lua script that says whether a reply is this device's, for what reply cannot say: it reads reply (the bytes, from 1) and returns true or false; with reply, both must hold. Requires the lua capability."
+          "description": "A Lua script that says whether a reply is this device's, for what reply cannot say: it reads reply (the bytes, from 1) and returns true or false; with reply, both are required to hold. Requires the lua capability."
         },
         "unpack": {
+          "description": "How the reply of the identify request is unpacked; lsb_8to7 is the one word published (10.2).",
           "enum": [
             "lsb_8to7",
             null
@@ -1400,9 +1445,11 @@
           "description": "The start of the reply, element by element: a byte, any, a capture, or an object of its nature."
         },
         "reply_text": {
+          "description": "A text that the identity reply of the device also holds, as a further condition on that reply (5.3.11).",
           "type": ["string", "null"]
         },
         "family": {
+          "description": "The bytes of the model, as the identity reply of the device carries them: its family bytes, all of which {\"identity\": \"family\"} writes in a frame (8.1).",
           "type": ["array", "null"],
           "items": {
             "type": "integer",
@@ -1411,6 +1458,7 @@
           }
         },
         "member": {
+          "description": "The bytes of the model within its family: its member bytes, all of which {\"identity\": \"member\"} writes in a frame (8.1).",
           "type": ["array", "null"],
           "items": {
             "type": "integer",
@@ -1419,15 +1467,19 @@
           }
         },
         "device_id": {
+          "description": "The rule for the device id that {\"device_id\": true} stands for in a frame (8.1).",
           "type": ["object", "null"],
           "properties": {
             "default": {
+              "description": "The default value of the device id (8.1).",
               "type": "integer"
             },
             "min": {
+              "description": "The lowest unit number the device can be set to (5.3.11).",
               "type": "integer"
             },
             "max": {
+              "description": "The highest unit number the device can be set to (5.3.11).",
               "type": "integer"
             }
           },
@@ -1456,6 +1508,7 @@
                   "description": "How the bytes read as a version. A closed list, with no extension: raw_bytes, json (needs field), korg_minor_major, yamaha_tenths, ascii, lua (needs script)."
                 },
                 "at": {
+                  "description": "The byte offsets, counted from the F0 of the identity reply, of the bytes that decode reads as the firmware version (6.3).",
                   "type": "array",
                   "items": {
                     "type": "integer"
@@ -1475,6 +1528,7 @@
                   "if": {
                     "properties": {
                       "decode": {
+                        "description": "The decode json, which requires field (6.3).",
                         "const": "json"
                       }
                     },
@@ -1492,6 +1546,7 @@
                   "if": {
                     "properties": {
                       "decode": {
+                        "description": "The decode lua, which requires script (6.3).",
                         "const": "lua"
                       }
                     },
@@ -1552,6 +1607,16 @@
             "$ref": "#/$defs/usb_id"
           },
           "description": "Its USB identities (one per model version or mode): the strongest sign of which model is plugged in, read by a native program (a web browser does not see it)."
+        },
+        "sends": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/sends"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "patternProperties": {
@@ -1634,28 +1699,34 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The name of the bank (5.3.12).",
           "type": "string"
         },
         "msb": {
+          "description": "The value of the Bank Select MSB (control 0) that selects the bank, sent when the bank has one (5.3.12).",
           "type": "integer",
           "minimum": 0,
           "maximum": 127
         },
         "lsb": {
+          "description": "The value of the Bank Select LSB (control 32) that selects the bank, sent when the bank has one (5.3.12).",
           "type": "integer",
           "minimum": 0,
           "maximum": 127
         },
         "size": {
+          "description": "The number of programs of the bank (5.3.12).",
           "type": "integer",
           "minimum": 1
         },
         "first_pc": {
+          "description": "The Program Change number of the first program of the bank; the Program Change sent for a program of the bank is first_pc plus the place of the program in the bank (5.3.12).",
           "type": "integer",
           "minimum": 0,
           "maximum": 127
         },
         "first_number": {
+          "description": "The number the device shows for the first program of the bank; it is 1 when the bank gives no first_number (5.3.12).",
           "type": "integer"
         },
         "display": {
@@ -1732,6 +1803,7 @@
           "description": "A note of reserve or history."
         },
         "scale": {
+          "description": "The reference scale of the control, [lowest, highest]: the range its default, values, step_count and readings are written in (5.3.3).",
           "$ref": "#/$defs/scale"
         },
         "range": {
@@ -1772,6 +1844,7 @@
           "description": "The number of distinct steps of the control, 2 or more (stepCount of M2-117-UM)."
         },
         "values": {
+          "description": "The named values of the control, a list of { value, title } in the order written (5.3.3).",
           "$ref": "#/$defs/named_values"
         },
         "polarity": {
@@ -1788,6 +1861,7 @@
           "description": "MIDI channel, 0-15 (channel 1 is 0). Absent, the channel of the table (cc_params.channel); when neither gives one, the control has none of its own: it is the channel the device is set to receive on, and its message is claimed without a channel."
         },
         "section": {
+          "description": "The part of the device the control belongs to, as the dataset the entry came from names it (5.3.3).",
           "type": "string"
         },
         "expects": {
@@ -1814,7 +1888,13 @@
           "description": "osc-bridge extension: a Lua expression applied to the value.",
           "x-osd-extension": "osc-bridge"
         },
+        "transform_reverse": {
+          "type": "string",
+          "description": "osc-bridge extension: the Lua expression that reverses `transform`; it requires the `lua` capability (5.3.2).",
+          "x-osd-extension": "osc-bridge"
+        },
         "role": {
+          "description": "The role of the control, a path of parts and a setting that the reader writes back as a paramPath of MIDI-CI Property Exchange (22.1).",
           "$ref": "#/$defs/role"
         },
         "ways": {
@@ -1828,15 +1908,21 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/control_reading"
+            "$ref": "#/$defs/control_reading",
+            "properties": {
+              "ways": {
+                "items": { "$ref": "#/$defs/cc_way" },
+                "description": "The messages a reading gives for the control, as the ways of an entry: they claim nothing."
+              }
+            }
           },
-          "description": "The accounts of this control, each with its state and the firmware it holds for. A control without readings is its own reading, with no state."
+          "description": "The accounts of this control, each with the firmware it holds for and, optionally, the source that gives it. A control without readings is its own reading."
         },
         "possible_meanings": {
           "type": "array",
           "minItems": 2,
           "items": { "$ref": "#/$defs/possible_meaning" },
-          "description": "What the message of the control may mean when no source says what separates the meanings: two or more, each to be confirmed, in the order written, none preferred. The entry then has no title and no role, its readings no title, and it has no values when a meaning has some. The messages of the ways of the meanings are claimed as those of the control, a message two lists of one control reach counting once."
+          "description": "What the message of the control may mean when no source says what separates the meanings: two or more, each to be confirmed, in the order written, none preferred. The entry then has no title and no role, its readings no title, and neither it nor its readings have values when a meaning has some. The messages of the ways of the meanings are claimed as those of the control, a message two lists of one control reach counting once."
         }
       },
       "patternProperties": {
@@ -1853,6 +1939,7 @@
               "title": { "not": {}, "description": "Refused beside possible_meanings: each meaning has its own." },
               "role": { "not": {}, "description": "Refused beside possible_meanings: each meaning has its own." },
               "readings": {
+                "description": "The readings of a control that carries possible_meanings: none of them has a title (5.3.9).",
                 "items": { "properties": { "title": { "not": {}, "description": "Refused beside possible_meanings." } } }
               }
             }
@@ -1861,9 +1948,17 @@
         {
           "if": {
             "required": ["possible_meanings"],
-            "properties": { "possible_meanings": { "type": "array", "contains": { "type": "object", "required": ["values"] } } }
+            "properties": { "possible_meanings": { "description": "The possible meanings of a control, here tested for a meaning that has values (5.3.9).", "type": "array", "contains": { "type": "object", "required": ["values"] } } }
           },
-          "then": { "properties": { "values": { "not": {}, "description": "Refused when a meaning has values." } } }
+          "then": {
+            "properties": {
+              "values": { "not": {}, "description": "Refused when a meaning has values." },
+              "readings": {
+                "items": { "properties": { "values": { "not": {}, "description": "Refused when a meaning has values." } } },
+                "description": "No reading carries values when a meaning has values."
+              }
+            }
+          }
         }
       ],
       "if": {
@@ -1889,7 +1984,7 @@
       "properties": {
         "title": { "type": "string", "minLength": 1, "description": "The name a person reads of this meaning; never empty." },
         "role": { "$ref": "#/$defs/role", "description": "What the control does under this meaning, in the words every device shares." },
-        "values": { "$ref": "#/$defs/meaning_values" },
+        "values": { "description": "The named values of the control under this meaning, a list of { value, title } (5.3.9).", "$ref": "#/$defs/meaning_values" },
         "polarity": { "enum": ["unipolar", "bipolar"], "description": "Where the values start under this meaning, when the meanings differ in it: the words of the polarity of a control." },
         "range": {
           "type": "array",
@@ -1984,8 +2079,8 @@
           "maxItems": 2,
           "description": "Lowest and highest value of the message."
         },
-        "transmit": { "$ref": "#/$defs/direction" },
-        "recognize": { "$ref": "#/$defs/direction" },
+        "transmit": { "description": "Whether the device sends the message of the way: absolute, relative, both or none, as the device or the software described does it (5.3.3).", "$ref": "#/$defs/direction" },
+        "recognize": { "description": "Whether the device receives the message of the way: absolute, relative, both or none, as the device or the software described does it (5.3.3).", "$ref": "#/$defs/direction" },
         "nrpn_lsb_range": {
           "type": "array",
           "items": { "type": "integer" },
@@ -2020,38 +2115,38 @@
       "required": ["ctrlType"],
       "allOf": [
         {
-          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "enum": ["chPress", "pBend"] } } },
+          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "description": "The message kinds chPress and pBend, here tested because they take no ctrlIndex (5.3.3).", "enum": ["chPress", "pBend"] } } },
           "then": { "properties": { "ctrlIndex": false } },
           "else": { "required": ["ctrlIndex"] }
         },
         {
-          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "enum": ["nrpn", "rpn"] } } },
-          "then": { "required": ["value_bits"], "properties": { "ctrlIndex": { "minItems": 2, "maxItems": 2 } } }
+          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "description": "The message kinds nrpn and rpn, here tested for their two numbers (5.3.3).", "enum": ["nrpn", "rpn"] } } },
+          "then": { "required": ["value_bits"], "properties": { "ctrlIndex": { "description": "The numbers of an NRPN or an RPN: [msb, lsb] (5.3.3).", "minItems": 2, "maxItems": 2 } } }
         },
         {
-          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "enum": ["pPress", "note"] } } },
-          "then": { "properties": { "ctrlIndex": { "maxItems": 1 } } }
+          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "description": "The message kinds pPress and note, here tested for their one number (5.3.3).", "enum": ["pPress", "note"] } } },
+          "then": { "properties": { "ctrlIndex": { "description": "The number of a pPress or a note: [note] (5.3.3).", "maxItems": 1 } } }
         },
         {
-          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "enum": ["chPress", "pPress", "note"] } } },
+          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "description": "The message kinds chPress, pPress and note, here tested because they carry no value_bits (5.3.3).", "enum": ["chPress", "pPress", "note"] } } },
           "then": { "properties": { "value_bits": false } }
         },
         {
-          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "const": "pBend" } } },
-          "then": { "properties": { "value_bits": { "const": 14 } } }
+          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "description": "The message kind pBend, here tested for its width (5.3.3).", "const": "pBend" } } },
+          "then": { "properties": { "value_bits": { "description": "The width of a pitch bend, 14 bits, which a way may leave out (5.3.3).", "const": 14 } } }
         },
         {
-          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "const": "cc" } } },
+          "if": { "required": ["ctrlType"], "properties": { "ctrlType": { "description": "The message kind cc, here tested for its numbers and its width (5.3.3).", "const": "cc" } } },
           "then": {
-            "properties": { "ctrlIndex": { "maxItems": 2 } },
-            "if": { "required": ["ctrlIndex"], "properties": { "ctrlIndex": { "minItems": 2 } } },
-            "then": { "required": ["value_bits"], "properties": { "value_bits": { "const": 14 } } },
-            "else": { "properties": { "value_bits": { "const": 7 } } }
+            "properties": { "ctrlIndex": { "description": "The numbers of a cc: [msb], or [msb, lsb] for 14 bits (5.3.3).", "maxItems": 2 } },
+            "if": { "required": ["ctrlIndex"], "properties": { "ctrlIndex": { "description": "The numbers of a cc, here tested for two of them (5.3.3).", "minItems": 2 } } },
+            "then": { "required": ["value_bits"], "properties": { "value_bits": { "description": "The width of a cc of two numbers, 14 bits (5.3.3).", "const": 14 } } },
+            "else": { "properties": { "value_bits": { "description": "The width of a cc of one number, 7 bits, which a way may leave out (5.3.3).", "const": 7 } } }
           }
         },
         {
           "if": { "required": ["nrpn_lsb_range"] },
-          "then": { "properties": { "ctrlType": { "const": "nrpn" } } }
+          "then": { "properties": { "ctrlType": { "description": "The message kind nrpn, the one kind of a way that carries nrpn_lsb_range (5.3.3).", "const": "nrpn" } } }
         }
       ]
     },
@@ -2059,7 +2154,7 @@
       "type": "object",
       "description": "One message that addresses a parameter of a params entry in the maker's frame: ctrlType sysex, its numbers each under its name (pr, p, c, r, each a byte, and id, any integer; at least one, only those the maker's frame takes), with the range, the width and the direction of its value.",
       "properties": {
-        "ctrlType": { "const": "sysex" },
+        "ctrlType": { "description": "The message kind sysex, the kind of a way of a params entry (5.3.3).", "const": "sysex" },
         "pr": {
           "type": "integer",
           "minimum": 0,
@@ -2088,7 +2183,7 @@
           "type": "integer",
           "description": "The parameter's own number in the maker's frame, the argument id of the frames of params: any integer, a negative one too."
         },
-        "value_bits": { "enum": [7, 14] },
+        "value_bits": { "description": "The width of the value of the way, 7 or 14 bits (5.3.3).", "enum": [7, 14] },
         "range": {
           "type": "array",
           "items": { "type": "integer" },
@@ -2096,8 +2191,8 @@
           "maxItems": 2,
           "description": "Lowest and highest value of the message."
         },
-        "transmit": { "$ref": "#/$defs/direction" },
-        "recognize": { "$ref": "#/$defs/direction" }
+        "transmit": { "description": "Whether the device sends the message of the way: absolute, relative, both or none, as the device or the software described does it (5.3.3).", "$ref": "#/$defs/direction" },
+        "recognize": { "description": "Whether the device receives the message of the way: absolute, relative, both or none, as the device or the software described does it (5.3.3).", "$ref": "#/$defs/direction" }
       },
       "patternProperties": {
         "^_": {
@@ -2132,6 +2227,7 @@
           "description": "A description for a person, in CommonMark (0.28): a program draws no structure from it."
         },
         "scale": {
+          "description": "The reference scale of the parameter, [lowest, highest]: the range its default, values, step_count and readings are written in (5.3.3).",
           "$ref": "#/$defs/scale"
         },
         "range": {
@@ -2165,6 +2261,7 @@
           "description": "The number of distinct steps of the control, 2 or more (stepCount of M2-117-UM)."
         },
         "section": {
+          "description": "The part of the device the parameter belongs to, as the dataset the entry came from names it (5.3.3).",
           "type": "string"
         },
         "expects": {
@@ -2187,6 +2284,7 @@
           "description": "What the control expects: continuous (default), switch, momentary, trigger, clock or discrete, or an extension x-<registrant>-<term> (read as continuous)."
         },
         "values": {
+          "description": "The named values of the parameter, a list of { value, title } in the order written (5.3.3).",
           "$ref": "#/$defs/named_values"
         },
         "transform": {
@@ -2194,7 +2292,13 @@
           "description": "osc-bridge extension: a Lua expression applied to the value.",
           "x-osd-extension": "osc-bridge"
         },
+        "transform_reverse": {
+          "type": "string",
+          "description": "osc-bridge extension: the Lua expression that reverses `transform`; it requires the `lua` capability (5.3.2).",
+          "x-osd-extension": "osc-bridge"
+        },
         "role": {
+          "description": "The role of the control, a path of parts and a setting that the reader writes back as a paramPath of MIDI-CI Property Exchange (22.1).",
           "$ref": "#/$defs/role"
         },
         "ways": {
@@ -2208,9 +2312,15 @@
           "type": "array",
           "minItems": 1,
           "items": {
-            "$ref": "#/$defs/control_reading"
+            "$ref": "#/$defs/control_reading",
+            "properties": {
+              "ways": {
+                "items": { "$ref": "#/$defs/sysex_way" },
+                "description": "The messages a reading gives for the parameter, as the ways of an entry: they claim nothing."
+              }
+            }
           },
-          "description": "The accounts of this control, each with its state and the firmware it holds for. A control without readings is its own reading, with no state."
+          "description": "The accounts of this control, each with the firmware it holds for and, optionally, the source that gives it. A control without readings is its own reading."
         }
       },
       "patternProperties": {
@@ -2239,9 +2349,11 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The name of the argument; a frame or an expression takes its value by {\"arg\": name} (8.1, 8.2).",
           "type": "string"
         },
         "type": {
+          "description": "The kind of value the argument carries: u7 (0 to 127, one byte), u14 (0 to 16383), s32 (signed), int, float, bool, string or enum (9.2).",
           "enum": [
             "u7",
             "u14",
@@ -2263,12 +2375,13 @@
           "description": "Lowest and highest value."
         },
         "values": {
+          "description": "The named values of an argument of the type enum, each label with its integer (9.2).",
           "type": "object",
           "additionalProperties": {
             "type": "integer"
           }
         },
-        "default": {}
+        "default": { "description": "The value the argument takes when a message gives none, of the type of the argument (9.2)." }
       },
       "patternProperties": {
         "^_": {
@@ -2285,9 +2398,11 @@
       "type": "object",
       "properties": {
         "path": {
+          "description": "The OSC address the message is sent to: a string without brace, or segments whose captures may sit side by side (9.1).",
           "$ref": "#/$defs/emitted_address"
         },
         "args": {
+          "description": "The arguments of the OSC message: each a JSON literal, {\"arg\": name} or {\"capture\": name} (9.2).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/osc_value"
@@ -2309,6 +2424,7 @@
       "type": "object",
       "properties": {
         "osc": {
+          "description": "The OSC address of the command: a string without brace, or segments of strings and captures; the first segment starts with / (9.1).",
           "$ref": "#/$defs/command_address"
         },
         "id": {
@@ -2325,12 +2441,15 @@
           "description": "A description for a person, in CommonMark (0.28): a program draws no structure from it."
         },
         "section": {
+          "description": "The part of the device the command belongs to, as the dataset the entry came from names it (5.3.10).",
           "type": "string"
         },
         "notes": {
-          "type": "string"
+          "type": "string",
+          "description": "A note of reserve or history, with the same meaning as the notes of a control (5.3.10)."
         },
         "args": {
+          "description": "The ordered list of the arguments the command takes, each named and typed, which a frame, an expression or an OSC message takes by name (8.1, 8.2, 9.2).",
           "type": "array",
           "items": {
             "$ref": "#/$defs/arg"
@@ -2342,7 +2461,7 @@
           "items": {
             "$ref": "#/$defs/reading"
           },
-          "description": "The accounts of this command, each with its state and the firmware it holds for. A command without readings is its own reading, with no state."
+          "description": "The accounts of this command, each with the firmware it holds for and, optionally, the source that gives it. A command without readings is its own reading."
         },
         "pre": {
           "type": "array",
@@ -2350,9 +2469,11 @@
             "type": "object",
             "properties": {
               "bind": {
+                "description": "The name of an intermediate value that the expr beside it computes from the arguments of the command, by simple arithmetic, before the message is built (5.3.10).",
                 "type": "string"
               },
               "expr": {
+                "description": "The expression that gives the value: an integer from 0 to 127, {\"arg\": name}, or one operation (8.2).",
                 "$ref": "#/$defs/expr"
               }
             },
@@ -2377,6 +2498,7 @@
           "description": "A message, byte by byte."
         },
         "forward": {
+          "description": "The OSC message, with its path and its args, that the command writes to be sent when the software is reached by OSC: the command is sent by it when the transport is osc (5.3.8, 9.2).",
           "$ref": "#/$defs/forward"
         },
         "script": {
@@ -2413,9 +2535,11 @@
           "description": "A description for a person, in CommonMark (0.28): a program draws no structure from it."
         },
         "sound": {
+          "description": "The name of the sound the trigger fires (5.3.10).",
           "type": "string"
         },
         "section": {
+          "description": "The part of the device the trigger is listed under (5.3.10).",
           "type": "string"
         },
         "channel": {
@@ -2425,6 +2549,7 @@
           "description": "MIDI channel, 0-15 (channel 1 is 0)."
         },
         "channel_mode": {
+          "description": "How the device takes the channel of the note that fires the trigger: fixed (the channel given only), basic, omni (any channel) or auto (the device chooses) (21.1).",
           "enum": [
             "fixed",
             "basic",
@@ -2442,14 +2567,17 @@
           "description": "Lowest and highest value."
         },
         "note": {
+          "description": "The note the sound of the trigger is played on; when a trigger gives no note, it is the natural note of the entry (5.3.10).",
           "type": "integer",
           "minimum": 0,
           "maximum": 127
         },
         "velocity_usage": {
+          "description": "A free text that says what the velocity of the note does to the sound (5.3.10).",
           "type": "string"
         },
         "comments": {
+          "description": "A free remark about the trigger, written for people (5.3.10).",
           "type": "string"
         }
       },
@@ -2476,17 +2604,21 @@
           "description": "A message recognised, element by element: a byte, any, a capture, or an object of its nature."
         },
         "match_osc": {
+          "description": "The OSC address recognised: a string without brace, or segments; two captures side by side are refused (9.1).",
           "$ref": "#/$defs/recognised_address"
         },
         "match_args": {
+          "description": "The arguments of the OSC message that the reply is matched on, each named and typed, by which the message maps back to the named surface of the device (5.3.10).",
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
               "name": {
+                "description": "The name that the value of the argument takes in the emitted message, {\"capture\": name} (5.3.10, 9.2).",
                 "type": "string"
               },
               "type": {
+                "description": "The kind of the received argument: int, float, string or bool (5.3.10).",
                 "type": "string"
               }
             },
@@ -2532,10 +2664,6 @@
     "reading": {
       "type": "object",
       "properties": {
-        "state": {
-          "enum": ["valid", "to-confirm", "refuted"],
-          "description": "What the reading is worth, as the service that wrote the descriptor holds it: valid (confirmed), to-confirm (not yet confirmed), refuted (contradicted). A reader passes it on and never computes it."
-        },
         "firmware": {
           "type": "string",
           "description": "The firmware this reading holds for, written as the firmware of a source is written; unknown when it is not known. Matched as the same text."
@@ -2564,18 +2692,22 @@
         }
       },
       "additionalProperties": false,
-      "required": ["state", "firmware"]
+      "required": ["firmware"]
     },
     "control_reading": {
       "type": "object",
       "properties": {
-        "state": { "$ref": "#/$defs/reading/properties/state" },
-        "firmware": { "$ref": "#/$defs/reading/properties/firmware" },
-        "source": { "$ref": "#/$defs/reading/properties/source" },
+        "firmware": { "description": "The firmware the reading holds for; unknown when it is not known (5.3.6).", "$ref": "#/$defs/reading/properties/firmware" },
+        "source": { "description": "The id of the source that gave the reading (5.3.6).", "$ref": "#/$defs/reading/properties/source" },
         "title": {
           "type": "string",
           "minLength": 1,
           "description": "The title of the control in this reading, replacing the control's own for this reading. Never empty."
+        },
+        "ways": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Messages of the control in this reading, of the kinds its table takes. They claim no message and change neither the reference scale nor the ways of the control."
         },
         "range": {
           "type": "array",
@@ -2583,15 +2715,41 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "The range of the control in this reading, [lowest, highest], written on the reference scale of the control and inside it, bounds included (a reader refuses it outside when the scale is known). A firmware that produces a wider range is written by giving the control a wider scale."
+        },
+        "values": {
+          "$ref": "#/$defs/named_values",
+          "minItems": 1,
+          "description": "Named values of the control in this reading, each inside the reference scale of the control (a reader refuses one outside when the scale is known). Absent from the readings of a control one of whose meanings has values."
+        },
+        "locator": {
+          "$ref": "#/$defs/locator",
+          "description": "The place in the document of the source where the pieces of this reading are read; it needs a source."
         }
       },
+      "dependentRequired": { "locator": ["source"] },
       "patternProperties": {
         "^_": {
           "description": "A note for people (provenance, caveats, usage); never read by a program."
         }
       },
       "additionalProperties": false,
-      "required": ["state", "firmware"]
+      "required": ["firmware"]
+    },
+    "locator": {
+      "type": "object",
+      "description": "The place in the document of the source: one page or one section, as the document prints it.",
+      "if": { "type": "object" },
+      "then": { "oneOf": [{ "required": ["page"] }, { "required": ["section"] }] },
+      "properties": {
+        "page": { "type": "string", "minLength": 1, "description": "One page, by the number or the label the document prints on it." },
+        "section": { "type": "string", "minLength": 1, "description": "One section, as the document prints its number or its heading." }
+      },
+      "patternProperties": {
+        "^_": {
+          "description": "A note for people (provenance, caveats, usage); never read by a program."
+        }
+      },
+      "additionalProperties": false
     },
     "source": {
       "type": "object",
@@ -2618,7 +2776,8 @@
                 "third-party-osc",
                 "community-re",
                 "contributed",
-                "test-fixture"
+                "test-fixture",
+                "inferred"
               ]
             },
             {
@@ -2626,7 +2785,7 @@
               "pattern": "^x-[a-z0-9]+-[a-z0-9-]+$"
             }
           ],
-          "description": "What kind of source, as evidence: one of the 10 terms of the specification, or an extension x-<registrant>-<term> (read as the lowest reliability)."
+          "description": "What kind of source, as evidence: one of the 11 terms of the specification, or an extension x-<registrant>-<term> (read as the lowest reliability)."
         },
         "provider": {
           "type": "string",
@@ -2635,6 +2794,7 @@
           "description": "Who supplies the source: the identifier of an entry of the table of providers. A reader accepts a well-formed identifier its table does not hold, and warns of it."
         },
         "url": {
+          "description": "The address of the source (5.3).",
           "type": "string"
         },
         "firmware": {
@@ -2642,9 +2802,11 @@
           "description": "The firmware the source documents; unknown when it does not say."
         },
         "author": {
+          "description": "Who made the source (5.3).",
           "type": "string"
         },
         "attribution": {
+          "description": "The credit text that the source asks to be kept whenever its data is reused (5.3).",
           "type": "string"
         },
         "license": {
@@ -2653,6 +2815,7 @@
           "description": "An SPDX licence expression (ids, WITH an exception, AND, OR, parentheses; operators in capitals; its shape alone, never the SPDX registry), or alone public-domain, NOASSERTION (SPDX: the source states no licence; nothing is asserted) or NONE (SPDX: the source declares that it grants no licence). SPDX's two special values are written in capitals; other spellings are refused."
         },
         "commit": {
+          "description": "The commit of the repository at its url that the data was taken at (5.3).",
           "type": "string"
         },
         "profile": {
@@ -2661,6 +2824,7 @@
         },
         "imported_at": false,
         "notes": {
+          "description": "A free text about the source, for people (5.3).",
           "type": "string"
         }
       }
@@ -2679,11 +2843,13 @@
       },
       "properties": {
         "vendor_id": {
+          "description": "The USB vendor id of the device, 0 to 65535 (5.3.11).",
           "type": "integer",
           "minimum": 0,
           "maximum": 65535
         },
         "product_id": {
+          "description": "The USB product id of the device, 0 to 65535 (5.3.11).",
           "type": "integer",
           "minimum": 0,
           "maximum": 65535
@@ -2698,7 +2864,7 @@
           "description": "A note for people; never read by a program."
         }
       },
-      "description": "What the device sends by itself, unasked: habits that tell models apart. Only a fingerprint says it (`sends`, of `fingerprint.schema.json`); a device does not, from 0.7.",
+      "description": "What the device sends by itself, unasked: habits that tell models apart.",
       "properties": {
         "active_sensing": {
           "type": "boolean",

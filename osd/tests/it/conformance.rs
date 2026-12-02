@@ -1331,7 +1331,9 @@ fn every_file_of_a_0_7_resolution_case_validates_against_the_schema_of_its_own_v
         }
         for (id, text) in files(&case.join("files")) {
             let doc: Value = serde_json::from_str(&text).unwrap();
-            let v = if doc["$schema"].as_str().is_some_and(|s| s.contains("/0.7/")) { "0.7" } else { "0.6" };
+            // A file without `$schema` is a 0.4 file.
+            let schema = doc["$schema"].as_str().unwrap_or("/0.4/");
+            let v = ["0.4", "0.5", "0.6", "0.7"].into_iter().find(|v| schema.contains(&format!("/{v}/"))).unwrap_or("0.6");
             // The kind is the one the file's `$schema` names (an assembly's catalogue holds
             // firmwares too); a file without it is a 0.4 file, by its id.
             let by_id = if id.contains("/_profile") { osd::Kind::Profile } else { osd::Kind::Device };

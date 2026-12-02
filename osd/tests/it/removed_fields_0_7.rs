@@ -1,9 +1,9 @@
-//! The fields 0.7 removes (`transform_reverse`, `device.revision`, `transport.rate_limit_hz`,
-//! `sysex.footer`, `midi_out.note_offset`, `identity.sends`, `sources[].imported_at`): a 0.7 text
-//! that carries one is refused as an unknown field at its pointer (a source too, though it is
-//! an open object), the converter 0.6 to 0.7 drops each but the date of a source, which it keeps
-//! as the note `_imported_at`, a 0.6 text reads as 0.6 and the identity rule of `midi_of` follows
-//! the version of the pair.
+//! The fields 0.7 removes (`transport.rate_limit_hz`, `sysex.footer`, `midi_out.note_offset`,
+//! `sources[].imported_at`): a 0.7 text that carries one is refused as an unknown field at its
+//! pointer (a source too, though it is an open object), the converter 0.6 to 0.7 drops each but the
+//! date of a source, which it keeps as the note `_imported_at`, a 0.6 text reads as 0.6 and the
+//! identity rule of `midi_of` follows the version of the pair. `transform_reverse`,
+//! `device.revision` and `identity.sends` are no removed field: `kept_fields_0_7` holds them.
 
 use crate::common;
 
@@ -41,16 +41,6 @@ fn params() -> Value {
         "entries": [{"osc": "/b", "id": 3, "transform": "x * 2", "transform_reverse": "x // 2"}]})
 }
 
-/// The same control of 0.7, its message a way.
-fn routes_07() -> Value {
-    json!({"entries": [{"osc": "/a", "ways": [{"ctrlType": "cc", "ctrlIndex": [1]}], "transform": "x * 2", "transform_reverse": "x // 2"}]})
-}
-
-fn params_07() -> Value {
-    json!({"get_frame": [240, 247], "set_frame": [240, 247], "value_type": "u7",
-        "entries": [{"osc": "/b", "ways": [{"ctrlType": "sysex", "id": 3}], "transform": "x * 2", "transform_reverse": "x // 2"}]})
-}
-
 fn way_cc(entry: Value) -> Value {
     let mut entry = entry;
     entry["ways"] = json!([{"ctrlType": "cc", "ctrlIndex": [1]}]);
@@ -59,18 +49,12 @@ fn way_cc(entry: Value) -> Value {
 
 /// Each removed field: its name, a 0.7 text that carries it (and nothing else wrong), its pointer.
 fn removed_in_closed_objects() -> Vec<(&'static str, Value, &'static str)> {
-    let mut dev_revision = device(D07, json!({}));
-    dev_revision["device"]["revision"] = json!("2");
     let mut transport = device(D07, json!({}));
     transport["device"]["transport"] = json!({"kind": "midi", "rate_limit_hz": 100});
     vec![
-        ("cc_params transform_reverse", device(D07, json!({"capabilities": ["lua"], "cc_params": routes_07()})), "/cc_params/entries/0/transform_reverse"),
-        ("params transform_reverse", device(D07, json!({"capabilities": ["lua"], "params": params_07()})), "/params/entries/0/transform_reverse"),
-        ("device.revision", dev_revision, "/device/revision"),
         ("transport.rate_limit_hz", transport, "/device/transport/rate_limit_hz"),
         ("sysex.footer", device(D07, json!({"sysex": {"header": [240, 67], "footer": [247]}})), "/sysex/footer"),
         ("midi_out.note_offset", device(D07, json!({"midi_out": {"note_offset": 0}})), "/midi_out/note_offset"),
-        ("identity.sends", device(D07, json!({"identity": {"reply": [240, 126, "any", 6, 2], "sends": {"clock": true}}})), "/identity/sends"),
     ]
 }
 
@@ -184,13 +168,13 @@ fn the_converter_drops_each_removed_field_but_the_date_kept_as_a_note_and_keeps_
     doc["device"]["rate_limit_hz"] = json!(50);
     doc["device"]["transport"] = json!({"kind": "midi", "rate_limit_hz": 100});
     let out = converted(&doc);
-    assert_eq!(out["device"], json!({"name": "Synth", "osc_prefix": "/synth", "rate_limit_hz": 50, "transport": {"kind": "midi"}}));
+    assert_eq!(out["device"], json!({"name": "Synth", "osc_prefix": "/synth", "revision": "2", "rate_limit_hz": 50, "transport": {"kind": "midi"}}));
     assert_eq!(out["sources"], json!([{"type": "vendor-doc", "notes": "n", "_imported_at": "2026-01-01"}]));
     assert_eq!(out["sysex"], json!({"header": [240, 67]}));
     assert_eq!(out["midi_out"], json!({"default_channel": 1}));
-    assert_eq!(out["identity"], json!({"reply": [240, 126, "any", 6, 2]}));
-    assert_eq!(out["cc_params"]["entries"][0], way_cc(json!({"osc": "/a", "transform": "x * 2"})));
-    assert_eq!(out["params"]["entries"][0], json!({"osc": "/b", "ways": [{"ctrlType": "sysex", "id": 3}], "transform": "x * 2"}));
+    assert_eq!(out["identity"], json!({"reply": [240, 126, "any", 6, 2], "sends": {"clock": true}}));
+    assert_eq!(out["cc_params"]["entries"][0], way_cc(json!({"osc": "/a", "transform": "x * 2", "transform_reverse": "x // 2"})));
+    assert_eq!(out["params"]["entries"][0], json!({"osc": "/b", "ways": [{"ctrlType": "sysex", "id": 3}], "transform": "x * 2", "transform_reverse": "x // 2"}));
     assert_eq!(out["capabilities"], json!(["lua"]));
     assert_eq!(out["_coverage"], json!({"controls": 3}));
     osd::read(&out.to_string(), Kind::Device).unwrap_or_else(|f| panic!("the converted text does not read: {f}"));
@@ -224,14 +208,18 @@ fn a_converted_text_converts_to_itself_after_the_removals() {
 }
 
 #[test]
-fn a_0_5_text_with_the_removed_fields_reaches_0_7_without_them() {
+fn a_0_5_text_reaches_0_7_with_its_revision_and_reverse_transform_and_without_the_fields_removed() {
     let doc = json!({"$schema": "https://w3id.org/osd/0.5/device.schema.json",
         "device": {"name": "T", "osc_prefix": "/t", "revision": "2"},
         "capabilities": ["lua"],
+        "sysex": {"header": [240], "footer": [247]},
+        "midi_out": {"default_channel": 0, "note_offset": 1},
         "cc_params": {"channel": 0, "entries": [{"osc": "/a", "cc": 1, "transform": "x * 2", "transform_reverse": "x // 2"}]}});
     let out = converted(&doc);
-    assert!(out["device"].get("revision").is_none(), "{out}");
-    assert!(out["cc_params"]["entries"][0].get("transform_reverse").is_none(), "{out}");
+    assert_eq!(out["device"]["revision"], "2", "{out}");
+    assert_eq!(out["cc_params"]["entries"][0]["transform_reverse"], "x // 2", "{out}");
+    assert_eq!(out["sysex"], json!({"header": [240]}), "{out}");
+    assert_eq!(out["midi_out"], json!({"default_channel": 0}), "{out}");
 }
 
 #[test]
@@ -253,11 +241,16 @@ fn a_0_6_text_that_carries_the_removed_fields_still_reads_as_0_6() {
 }
 
 #[test]
-fn a_0_6_device_with_only_transform_reverse_still_requires_lua_but_a_0_7_one_with_transform_does() {
-    let only_reverse = device(D06, json!({"capabilities": ["lua"], "cc_params": {"entries": [{"osc": "/a", "cc": 1, "transform_reverse": "x // 2"}]}}));
-    osd::read(&only_reverse.to_string(), Kind::Device).unwrap_or_else(|f| panic!("{f}"));
-    let forward = device(D07, json!({"capabilities": ["lua"], "cc_params": {"entries": [way_cc(json!({"osc": "/a", "transform": "x * 2"}))]}}));
-    osd::read(&forward.to_string(), Kind::Device).unwrap_or_else(|f| panic!("{f}"));
+fn a_device_of_0_6_and_of_0_7_with_only_transform_reverse_require_lua() {
+    let only_reverse = |schema: &str| device(schema, json!({"capabilities": ["lua"], "cc_params": {"entries": [{"osc": "/a", "ways": [{"ctrlType": "cc", "ctrlIndex": [1]}], "transform_reverse": "x // 2"}]}}));
+    let mut old = only_reverse(D06);
+    old["cc_params"]["entries"][0] = json!({"osc": "/a", "cc": 1, "transform_reverse": "x // 2"});
+    for doc in [old, only_reverse(D07)] {
+        osd::read(&doc.to_string(), Kind::Device).unwrap_or_else(|f| panic!("{doc}: {f}"));
+        let mut without = doc.clone();
+        without.as_object_mut().unwrap().remove("capabilities");
+        assert_eq!(refused(&without), (FaultKind::BadValue, "/capabilities".to_string()), "{doc}");
+    }
 }
 
 #[test]
@@ -310,23 +303,31 @@ fn a_0_6_file_without_revision_on_a_0_6_target_with_one_takes_none_from_the_targ
 }
 
 #[test]
-fn a_0_6_file_with_revision_on_a_0_7_target_does_not_count_revision() {
+fn a_0_6_file_with_revision_on_a_0_7_target_keeps_its_revision() {
     let doc = resolved(vec![
         ("acme/a", with_revision(D06, Some("2"), json!({"midi_of": "acme/b"}))),
         ("acme/b", device(D07, json!({"cc_params": {"entries": [way_cc(json!({"osc": "/x"}))]}}))),
     ]);
     assert_eq!(doc["$schema"], D07);
+    assert_eq!(doc["device"]["revision"], "2", "{doc}");
+}
+
+#[test]
+fn a_0_7_file_without_revision_on_a_0_7_target_with_one_takes_none_from_the_target() {
+    let doc = resolved(vec![
+        ("acme/a", device(D07, json!({"midi_of": "acme/b"}))),
+        ("acme/b", with_revision(D07, Some("1"), json!({"cc_params": {"entries": [way_cc(json!({"osc": "/x"}))]}}))),
+    ]);
     assert!(doc["device"].get("revision").is_none(), "{doc}");
 }
 
 #[test]
-fn a_0_7_file_on_a_0_7_target_keeps_its_four_identity_keys_and_takes_the_rest_from_the_target() {
-    let identity = json!({"name": "Own", "vendor": "V1", "osc_prefix": "/own", "kind": "hardware"});
+fn a_0_7_file_on_a_0_7_target_keeps_its_five_identity_keys_and_takes_the_rest_from_the_target() {
+    let identity = json!({"name": "Own", "vendor": "V1", "revision": "r9", "osc_prefix": "/own", "kind": "hardware"});
     let mut file = device(D07, json!({"midi_of": "acme/b"}));
     file["device"] = identity.clone();
     let mut target = device(D07, json!({"cc_params": {"entries": [way_cc(json!({"osc": "/x"}))]}}));
-    target["device"] = identity.clone();
-    target["device"]["rate_limit_hz"] = json!(10);
+    target["device"] = json!({"name": "Own", "vendor": "V0", "revision": "r1", "osc_prefix": "/base", "kind": "software", "rate_limit_hz": 10});
     let doc = resolved(vec![("acme/a", file), ("acme/b", target)]);
     let mut want = identity;
     want["rate_limit_hz"] = json!(10);
@@ -338,15 +339,14 @@ fn the_cases_of_the_removed_fields_exist_under_their_names() {
     let root = crate::common::repo().join("conformance/0.7");
     for case in [
         "convert/removed-fields-dropped",
-        "read/transform-reverse-refused",
-        "read/params-transform-reverse-refused",
-        "read/device-revision-refused",
         "read/transport-rate-limit-refused",
         "read/sysex-footer-refused",
         "read/midi-out-note-offset-refused",
-        "read/identity-sends-refused",
+        "convert/transport-rate-limit-dropped",
+        "convert/sysex-footer-dropped",
+        "convert/midi-out-note-offset-dropped",
         "read/source-imported-at-refused",
-        "resolve/midi-of-0-6-file-revision-ignored",
+        "resolve/midi-of-0-6-file-revision-kept",
     ] {
         assert!(root.join(case).join("case.json").is_file(), "{case}");
     }

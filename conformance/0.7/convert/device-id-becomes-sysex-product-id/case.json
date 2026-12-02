@@ -1,0 +1,21 @@
+{
+  "_about": "`device.device_id` becomes `device.sysex_product_id`, the same bytes in the same order; `identity.device_id`, the unit number, keeps its name.",
+  "convert": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t",
+      "sysex_product_id": [
+        117,
+        0,
+        3
+      ]
+    },
+    "identity": {
+      "device_id": {
+        "default": 0
+      }
+    }
+  }
+}

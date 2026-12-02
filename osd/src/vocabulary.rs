@@ -31,6 +31,9 @@ pub(crate) const SOURCE_TYPES: [&str; 14] = [
     "test-fixture",
 ];
 
+/// The source type new in 0.7: a source a service inferred.
+const INFERRED: &str = "inferred";
+
 /// The source types of 0.4 to 0.6 named after a product, each with the provider the converter to
 /// 0.7 writes for it: none for `midnam`, a format and not a supplier. From 0.7 none is a source
 /// type.
@@ -152,10 +155,14 @@ pub(crate) fn check_license(license: Option<&str>, from_0_7: bool, pointer: &str
     }
 }
 
-/// The `type` and `license` of a source; `from_0_7` leaves out the types named after a product.
+/// The `type` and `license` of a source; `from_0_7` leaves out the types named after a product and
+/// adds [`INFERRED`].
 pub(crate) fn check_source(kind: &str, license: Option<&str>, from_0_7: bool, pointer: &str) -> Result<(), Fault> {
-    let types: Vec<&str> =
-        SOURCE_TYPES.into_iter().filter(|t| !from_0_7 || PRODUCT_SOURCE_TYPES.iter().all(|(product, _)| product != t)).collect();
+    let types: Vec<&str> = SOURCE_TYPES
+        .into_iter()
+        .filter(|t| !from_0_7 || PRODUCT_SOURCE_TYPES.iter().all(|(product, _)| product != t))
+        .chain(from_0_7.then_some(INFERRED))
+        .collect();
     list_or_extension(kind, &types, &format!("{pointer}/type"))?;
     check_license(license, from_0_7, &format!("{pointer}/license"))
 }

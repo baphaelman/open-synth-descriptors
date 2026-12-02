@@ -137,7 +137,7 @@ fn a_source_of_a_profile_without_a_type_is_missing_it() {
 }
 
 #[test]
-fn a_source_of_a_profile_takes_each_of_the_ten_terms_or_an_extension() {
+fn a_source_of_a_profile_takes_each_of_the_eleven_terms_or_an_extension() {
     let terms = [
         "hardware-verified",
         "hardware-observed",
@@ -149,6 +149,7 @@ fn a_source_of_a_profile_takes_each_of_the_ten_terms_or_an_extension() {
         "community-re",
         "contributed",
         "test-fixture",
+        "inferred",
         "x-acme-scraped",
     ];
     for term in terms {

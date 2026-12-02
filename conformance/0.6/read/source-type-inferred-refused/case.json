@@ -1,0 +1,8 @@
+{
+  "_about": "Before 0.7 `inferred` is no source type.",
+  "read": "device",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/_sources/0/type"
+  }
+}

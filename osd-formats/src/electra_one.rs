@@ -1064,7 +1064,7 @@ fn read_preset(text: &str, source: &Source, mut read: ReadKeys) -> Result<(Trans
             vendor: None,
             revision: None,
             osc_prefix: prefix,
-            device_id: None,
+            sysex_product_id: None,
             rate_limit_hz: None,
             kind: None,
             transport: None,
@@ -1479,6 +1479,9 @@ fn command_item(n: usize, c: &Command, losses: &mut Vec<Loss>) -> Option<Item> {
     Some(Item { source: Origin::Command(n), name, section: c.section.clone(), range, scale, relative: false, message: Message::Sysex(data), look, on: (1, None), device: 1 })
 }
 
+/// Why the credit, of `sources` and of `midi_of_sources`, is lost.
+const NO_CREDIT_PLACE: &str = "the preset has no field for the credit and the licence of its sources";
+
 /// Why the import of the preset written does not give a field back, by its pointer; `added`: the
 /// descriptor given does not hold it.
 fn why_not_back(pointer: &str, added: bool) -> String {
@@ -1500,6 +1503,7 @@ fn why_not_back(pointer: &str, added: bool) -> String {
         "range" => "the message range and the value bounds written do not give it back as it is",
         "transmit" | "recognize" => "a message of the preset is relative or not, for both directions",
         "expects" => "the preset has no field for it: it only chooses a pad or a list",
+        _ if pointer == "/midi_of_sources" => NO_CREDIT_PLACE,
         _ if added => "the import of the preset adds it: the descriptor given does not hold it",
         _ if pointer.starts_with("/cc_params") || pointer.starts_with("/commands") || pointer.starts_with("/device") => "the preset has no field for it",
         _ => "the preset carries controls and SysEx messages only",
@@ -1615,7 +1619,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
         return Err(fault(FaultKind::NoSources, "/sources", "a device without sources is not written: its credit and licence cannot be"));
     }
     let mut losses = Vec::new();
-    loss(&mut losses, "/sources", "the preset has no field for the credit and the licence of its sources");
+    loss(&mut losses, "/sources", NO_CREDIT_PLACE);
 
     let info = &d.device;
     if d.identity.as_ref().is_some_and(|i| i.manufacturer_id.is_some()) {

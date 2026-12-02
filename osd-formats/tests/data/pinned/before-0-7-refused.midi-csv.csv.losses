@@ -1,5 +1,5 @@
 /device/osc_prefix	the CSV has no column for it: the import builds the prefix from the name of the device
-/device/device_id	the CSV carries controls only
+/device/sysex_product_id	the CSV carries controls only
 /device/rate_limit_hz	the CSV carries controls only
 /device/_a~1b~0c	the CSV carries controls only
 /device/_zz	the CSV carries controls only
@@ -22,6 +22,7 @@
 /cc_params/entries/2/osc	the CSV has no column for an address: the import builds it from the section and the name
 /cc_params/entries/2/_name	the CSV has no column for it
 /cc_params/entries/2/nrpn_msb	no way of the control says this field (a message not fully known, or the block beside one): it is not written, and no number is added to complete it
+/cc_params/entries/2/value_bits	no way of the control says this field (a message not fully known, or the block beside one): it is not written, and no number is added to complete it
 /cc_params/entries/2/title	the row needs a name: the export writes the address, which the import reads as the title
 /cc_params/entries/3/osc	the CSV has no column for an address: the import builds it from the section and the name
 /cc_params/entries/3/_name	the CSV has no column for it
@@ -32,6 +33,7 @@
 /cc_params/entries/5/osc	the CSV has no column for an address: the import builds it from the section and the name
 /cc_params/entries/5/_name	the CSV has no column for it
 /cc_params/entries/5/also/0/nrpn_msb	no way of the control says this field (a message not fully known, or the block beside one): it is not written, and no number is added to complete it
+/cc_params/entries/5/also/0/value_bits	no way of the control says this field (a message not fully known, or the block beside one): it is not written, and no number is added to complete it
 /cc_params/entries/5/title	the row needs a name: the export writes the address, which the import reads as the title
 /cc_params/entries/6/osc	the CSV has no column for an address: the import builds it from the section and the name
 /cc_params/entries/6/values	the CSV has no column for it

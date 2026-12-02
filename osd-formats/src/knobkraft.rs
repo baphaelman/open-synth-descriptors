@@ -7,7 +7,8 @@
 #[cfg(test)]
 mod tests;
 
-use crate::credit::source_text;
+use crate::credit::credited;
+use crate::losses::{lose_all_but, typed};
 use crate::{Contract, Fault, FaultKind, Loss, Translated};
 use osd::{Device, DumpKind, FrameToken, LicenseExpression, Resolved, Source};
 
@@ -172,8 +173,7 @@ fn import(_: &str, _: &Source) -> Result<Translated<Device>, Fault> {
 
 fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     let d = &resolved.device;
-    let sources = d.sources.as_deref().unwrap_or_default();
-    if sources.is_empty() {
+    if d.sources.as_ref().is_none_or(|s| s.is_empty()) {
         return Err(Fault { kind: FaultKind::NoSources, place: "/sources".into(), rule: "a device without sources is not written: its credit and licence cannot be".into() });
     }
     if d.sound_transfers.as_ref().is_none_or(|t| t.is_empty()) {
@@ -189,8 +189,9 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     text.push_str("# KnobKraft Orm, by Christof Ruch, https://github.com/christofmuc/KnobKraft-orm, under the AGPL-3.0 licence;\n");
     text.push_str("# the Adaptation Programming Guide of KnobKraft Orm names the functions below.\n");
     text.push_str(&format!("# SPDX-License-Identifier: {SKELETON_LICENCE}\n"));
-    for (i, s) in sources.iter().enumerate() {
-        let line = source_text(s).replace(['\n', '\r'], " ");
+    for entry in credited(d) {
+        let s = entry.source;
+        let line = entry.line.replace(['\n', '\r'], " ");
         text.push_str(&format!("# Source: {line}\n"));
         let license = s.license.as_deref().unwrap_or("").trim().replace(['\n', '\r'], " ");
         let warning = match classify(s.license.as_deref().unwrap_or("")) {
@@ -200,7 +201,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
             Standing::NotRecognised => format!("Licence not recognised, not checked against AGPL-3.0: {license}"),
         };
         text.push_str(&format!("# {warning}\n"));
-        lose(&mut losses, &format!("/sources/{i}/license"), warning);
+        lose(&mut losses, &format!("/{}/{}/license", entry.list, entry.index), warning);
     }
     text.push('\n');
     text.push_str(&format!("def name():\n    return {}\n", python_string(&d.device.name)));
@@ -236,6 +237,26 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
 
     for (function, reason) in LEFT_TO_HAND {
         lose(&mut losses, "/sound_transfers", format!("{function}: {reason}"));
+    }
+    let given = typed(d);
+    let held_by_no_adaptation = "an adaptation is code about the sounds that travel: it holds no control, parameter or command";
+    for (list, count) in [
+        ("/cc_params/entries", d.cc_params.as_ref().map_or(0, |t| t.entries.len())),
+        ("/params/entries", d.params.as_ref().map_or(0, |t| t.entries.len())),
+        ("/commands", d.commands.as_ref().map_or(0, |c| c.len())),
+    ] {
+        for n in 0..count {
+            lose(&mut losses, &format!("{list}/{n}"), held_by_no_adaptation);
+        }
+    }
+    // The entries of the two blocks are named one by one above.
+    for block in ["/cc_params", "/params"] {
+        lose_all_but(&given, block, &["entries"], held_by_no_adaptation, &mut losses);
+    }
+    let controls = d.cc_params.iter().flat_map(|t| &t.entries).enumerate().map(|(n, e)| (format!("/cc_params/entries/{n}/readings"), e.readings.is_some()));
+    let parameters = d.params.iter().flat_map(|t| &t.entries).enumerate().map(|(n, e)| (format!("/params/entries/{n}/readings"), e.readings.is_some()));
+    for (place, _) in controls.chain(parameters).filter(|(_, present)| *present) {
+        lose(&mut losses, &place, "an adaptation is code about the sounds that travel: it holds no reading of a control, neither its source nor its title, ways, range, values and locator");
     }
     Ok(Translated { value: text, lost: losses })
 }

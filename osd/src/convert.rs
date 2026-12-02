@@ -212,11 +212,10 @@ pub(crate) fn free_key(o: &Map<String, Value>, key: &str) -> String {
 /// 0.6 to 0.7: the address changes; the `_sources` of a device becomes `sources`, and its
 /// `_midi_of_sources` `midi_of_sources`, each source carried to 0.7 ([`carry_source`]); the `_sources`
 /// of another kind, free until then, is judged entry by entry ([`carry_notes_of_credit`]); the texts for
-/// people a program read move to their fields; six of the seven fields 0.7 removes are dropped
-/// (`transform_reverse`, `device.revision`, `transport.rate_limit_hz`, `sysex.footer`,
-/// `midi_out.note_offset`, `identity.sends`) and the seventh, `sources[].imported_at`, is kept as
+/// people a program read move to their fields; three of the four fields 0.7 removes are dropped
+/// (`transport.rate_limit_hz`, `sysex.footer`, `midi_out.note_offset`) and the fourth, `sources[].imported_at`, is kept as
 /// the note `_imported_at`; each port name of a device
-/// or a profile becomes a rule. A text the reader of 0.7 refuses is not returned: the refusal is
+/// or a profile becomes a rule; the `category` of a sound becomes a list of one. A text the reader of 0.7 refuses is not returned: the refusal is
 /// `NotConvertible`, said of the text given ([`in_the_text_given`]). What no way of a control takes
 /// from its flat entry is kept on it ([`carry_what_no_way_holds`]).
 fn rule_0_6_to_0_7(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, Fault> {
@@ -225,10 +224,14 @@ fn rule_0_6_to_0_7(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, 
     if matches!(kind, Kind::Device | Kind::Profile) {
         port_names_to_rules(&mut v);
     }
+    if kind == Kind::Sound {
+        category_to_list(&mut v);
+    }
     if kind == Kind::Device {
         let controls = carry_controls(text, &mut v, claims)?;
         carry_what_no_way_holds(text, &controls, &mut v, chain.from);
         crate::device::move_manufacturer_id(&mut v);
+        crate::device::rename_device_id(&mut v);
         electra_to_id(&mut v);
         carry_credit(&mut v, "_sources", "sources");
         carry_credit(&mut v, "_midi_of_sources", "midi_of_sources");
@@ -263,6 +266,13 @@ fn rule_0_6_to_0_7(text: &str, kind: Kind, chain: &mut Chain) -> Result<String, 
         }
     })?;
     Ok(out)
+}
+
+/// The one `category` of a sound of 0.6 as the list of one of 0.7, at the same place.
+fn category_to_list(v: &mut Map<String, Value>) {
+    if let Some(category) = v.get_mut("category") {
+        *category = Value::Array(vec![category.take()]);
+    }
 }
 
 /// A fault at a control of the result, at the place the control holds in the text given (`origin`,

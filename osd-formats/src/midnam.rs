@@ -4,13 +4,15 @@
 
 mod dtd;
 
-use crate::credit::{address_words, credit_text, name_segment, uncarried_source_fields};
+use crate::credit::{address_words, device_credit, name_segment, uncarried_device_source_fields};
 use crate::importer::check_source;
+use crate::losses::{lose_all_but, typed};
 use crate::xml::{self, escape, Node};
 use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
 use dtd::check_tree;
 use osd::{Device, Resolved, Source};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) const CONTRACT: Contract = Contract {
@@ -265,6 +267,12 @@ fn control<'a>(c: &'a Node, used: &mut BTreeSet<String>, lists: &mut ValueLists<
     let number = whole(number_text).ok_or_else(|| invalid(at_attr(c, "Number"), format!("{number_text:?} is not a whole number")))?;
     let mut way = binding(kind, number).map_err(|rule| invalid(at_attr(c, "Number"), rule))?;
     let name = c.attr("Name").unwrap_or("");
+    // MIDI 1.0 sends data entry as CC 6 then CC 38: an NRPN or an RPN is read on 14 bits, whatever
+    // its Max. A whole Max above 127 says it; otherwise the width taken is named.
+    let max = c.kid("Values").and_then(|v| v.attr("Max")).and_then(whole);
+    if matches!(kind, "NRPN" | "RPN") && !max.is_some_and(|m| m > 127) {
+        lost_element(losses, c, None, "the width is taken as 14 bits; MIDNAM does not say it");
+    }
     let mut entry = Map::new();
     entry.insert("osc".into(), json!(address_of(name, format!("{}_{number}", kind.to_lowercase()), used)));
     if let Some(values) = c.kid("Values") {
@@ -508,10 +516,14 @@ impl Binding {
         }
     }
 
-    fn span(&self) -> i64 {
+    /// The highest value of the way written: its type fixes it, but for an NRPN or an RPN, whose
+    /// `value_bits` does.
+    fn span(&self, way: &osd::Way) -> i64 {
         match self {
             Binding::Cc(_) => 127,
-            _ => 16383,
+            Binding::Cc14(_) => 16383,
+            Binding::Nrpn(_) | Binding::Rpn(_) if way.value_bits == Some(7) => 127,
+            Binding::Nrpn(_) | Binding::Rpn(_) => 16383,
         }
     }
 }
@@ -550,12 +562,51 @@ struct Control {
     name: String,
     binding: Binding,
     range: Option<[i64; 2]>,
+    /// The highest value of the way written, the `Max` of a control with no range.
+    span: i64,
     default: Option<i64>,
     /// The (number, label) pairs, by number then label.
     values: Vec<(i64, String)>,
 }
 
-fn controls_of(d: &Device, losses: &mut Vec<Loss>) -> Vec<Control> {
+/// Why a field of a control, or of the way written, is lost.
+const NOT_OF_A_CONTROL: &str = "a Control of the DTD has a type, a number, a name and values: nothing for it";
+
+/// The range written for a cc of two numbers on its MSB, and the way its numbers are converted to:
+/// the bounds of `range` brought from 0..16383 to 0..127, else 0 to 127.
+fn on_7_bits(e: &osd::CcEntry, way: &osd::Way, range: Option<[i64; 2]>) -> (Option<[i64; 2]>, osd::Way) {
+    let mut seven = way.clone();
+    seven.range = Some([0, 127]);
+    let range = range.map(|bounds| {
+        let mut wide = e.clone();
+        wide.scale = Some([0, 16383]);
+        bounds.map(|b| wide.in_way(b, &seven))
+    });
+    seven.range = range.or(seven.range);
+    (range, seven)
+}
+
+/// Names the titles of distinct values that fall on one number of the way written.
+fn lose_merged_values(e: &osd::CcEntry, way: &osd::Way, at: &str, losses: &mut Vec<Loss>) {
+    let mut numbers: BTreeMap<i64, Vec<&osd::NamedValue>> = BTreeMap::new();
+    for v in e.values.iter().flatten() {
+        numbers.entry(e.in_way(v.value, way)).or_default().push(v);
+    }
+    let merged: Vec<String> = numbers
+        .iter()
+        .filter(|(_, named)| named.iter().any(|v| v.value != named[0].value))
+        .map(|(number, named)| {
+            let titles: Vec<String> = named.iter().map(|v| format!("{:?}", v.title)).collect();
+            format!("{} on {number}", titles.join(", "))
+        })
+        .collect();
+    if !merged.is_empty() {
+        loss(losses, format!("{at}/values"), format!("on 7 bits, distinct values fall on one number: {}", merged.join("; ")));
+    }
+}
+
+/// The controls the document writes; `given` is the JSON of `d` as it is typed.
+fn controls_of(d: &Device, given: &Value, losses: &mut Vec<Loss>) -> Vec<Control> {
     let mut out = Vec::new();
     let Some(cc) = &d.cc_params else { return out };
     if cc.channel.is_some() {
@@ -568,33 +619,17 @@ fn controls_of(d: &Device, losses: &mut Vec<Loss>) -> Vec<Control> {
         let at = format!("/cc_params/entries/{n}");
         let name = e.title.clone().unwrap_or_else(|| address_words(&e.osc));
         lose_what_no_export_carries(e, n, losses);
-        for (field, present) in [
-            ("description", e.description.is_some()),
-            ("value_description", e.value_description.is_some()),
-            ("notes", e.notes.is_some()),
-            ("section", e.section.is_some()),
-            ("expects", e.expects.is_some()),
-            ("polarity", e.polarity.is_some()),
-            ("channel", e.channel.is_some()),
-            ("transform", e.transform.is_some()),
-            ("transform_reverse", e.transform_reverse.is_some()),
-            ("role", e.role.is_some()),
-        ] {
-            if present {
-                loss(losses, format!("{at}/{field}"), "a Control of the DTD has a type, a number, a name and values: nothing for it");
-            }
-        }
-        for key in e.remarks.keys() {
-            loss(losses, format!("{at}/{}", segment(key)), "the DTD has no element for it");
-        }
+        lose_all_but(given, &at, &["osc", "title", "ways", "values", "default"], NOT_OF_A_CONTROL, losses);
         // The first way, in the order written, that a Control of the DTD can carry is written; each
         // other way is a loss at its own place.
         let mut written: Option<(Binding, usize)> = None;
+        // Whether the way written is a cc of two numbers that is no pair: written on its MSB, on 7 bits.
+        let mut narrowed = false;
         for (m, w) in e.ways.iter().enumerate() {
             let here = format!("{at}/ways/{m}");
             let carried = match (w.ctrl_type.as_str(), w.ctrl_index.as_deref().unwrap_or_default()) {
                 ("cc", [msb, lsb]) if *msb <= 95 && *lsb == msb + 32 => Some((Binding::Cc14(*msb as u8), None)),
-                ("cc", [msb, _]) => Some((Binding::Cc(*msb as u8), Some("a 14-bit control of the DTD pairs a controller with the one 32 above it"))),
+                ("cc", [msb, _]) => Some((Binding::Cc(*msb as u8), Some("a 14-bit control of the DTD pairs a controller with the one 32 above it: the LSB is not written, and the numbers are brought to 7 bits"))),
                 ("cc", [n]) => Some((Binding::Cc(*n as u8), None)),
                 ("nrpn", [msb, lsb]) => Some((Binding::Nrpn((*msb as u16) << 7 | *lsb as u16), None)),
                 ("rpn", [msb, lsb]) => Some((Binding::Rpn((*msb as u16) << 7 | *lsb as u16), None)),
@@ -603,11 +638,10 @@ fn controls_of(d: &Device, losses: &mut Vec<Loss>) -> Vec<Control> {
             match (carried, &written) {
                 (Some((binding, note)), None) => {
                     if let Some(note) = note {
+                        narrowed = true;
                         loss(losses, format!("{here}/ctrlIndex"), note);
                     }
-                    if w.nrpn_lsb_range.is_some() {
-                        loss(losses, format!("{here}/nrpn_lsb_range"), "a Control of the DTD has a type, a number, a name and values: nothing for it");
-                    }
+                    lose_all_but(given, &here, &["ctrlType", "ctrlIndex", "range", "value_bits"], NOT_OF_A_CONTROL, losses);
                     written = Some((binding, m));
                 }
                 (Some(_), Some(_)) => loss(losses, here, "a Control of the DTD has one type and one number: the first binding is written"),
@@ -619,6 +653,9 @@ fn controls_of(d: &Device, losses: &mut Vec<Loss>) -> Vec<Control> {
             continue;
         };
         let way = &e.ways[m];
+        if matches!(binding, Binding::Nrpn(_) | Binding::Rpn(_)) && way.value_bits == Some(7) {
+            loss(losses, format!("{at}/ways/{m}/value_bits"), "the import reads the way back on 14 bits (data MSB and LSB): a value from 0 to 127 is then sent in the data LSB, with a data MSB of 0, instead of in the data MSB");
+        }
         let range = match way.range {
             Some([lo, hi]) if lo > hi => {
                 loss(losses, format!("{at}/ways/{m}/range"), "the lowest value is above the highest");
@@ -626,11 +663,21 @@ fn controls_of(d: &Device, losses: &mut Vec<Loss>) -> Vec<Control> {
             }
             r => r,
         };
+        let (range, target) = if narrowed {
+            let (range, target) = on_7_bits(e, way, range);
+            (range, Cow::Owned(target))
+        } else {
+            (range, Cow::Borrowed(way))
+        };
         // The default and the named values are in the reference scale of the control: the Values of
         // the DTD are those of the way written.
-        let mut values: Vec<(i64, String)> = e.values.iter().flatten().map(|v| (e.in_way(v.value, way), v.title.clone())).collect();
+        let mut values: Vec<(i64, String)> = e.values.iter().flatten().map(|v| (e.in_way(v.value, &target), v.title.clone())).collect();
         values.sort();
-        out.push(Control { name, binding, range, default: e.default.map(|d| e.in_way(d, way)), values });
+        if narrowed {
+            lose_merged_values(e, &target, &at, losses);
+        }
+        let span = binding.span(way);
+        out.push(Control { name, binding, range, span, default: e.default.map(|d| e.in_way(d, &target)), values });
     }
     out
 }
@@ -642,9 +689,9 @@ fn patch_name(bank: &str, number: &str) -> String {
 
 fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     let d = &resolved.device;
-    let Some(sources) = d.sources.as_ref().filter(|s| !s.is_empty()) else {
+    if d.sources.as_ref().is_none_or(|s| s.is_empty()) {
         return Err(fault(FaultKind::NoSources, "/sources", "a device without sources is not written: its credit and licence cannot be"));
-    };
+    }
     let mut losses = Vec::new();
     let info = &d.device;
     loss(&mut losses, "/device/osc_prefix", "MIDNAM names a device's controls, it does not address them");
@@ -654,10 +701,12 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     for (pointer, present) in [
         ("/device/revision", info.revision.is_some()),
         ("/identity/manufacturerId", d.identity.as_ref().is_some_and(|i| i.manufacturer_id.is_some())),
-        ("/device/device_id", info.device_id.is_some()),
+        ("/device/sysex_product_id", info.sysex_product_id.is_some()),
         ("/device/rate_limit_hz", info.rate_limit_hz.is_some()),
         ("/device/kind", info.kind.is_some()),
         ("/device/transport", info.transport.is_some()),
+        ("/device/stands_for", info.stands_for.is_some()),
+        ("/device/fidelity", info.fidelity.is_some()),
     ] {
         if present {
             loss(&mut losses, pointer, "the DTD has no element for it");
@@ -670,6 +719,9 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
         ("/capabilities", d.capabilities.is_some()),
         ("/role_vocabulary", d.role_vocabulary.is_some()),
         ("/midi_of", d.midi_of.is_some()),
+        ("/contexts", d.contexts.is_some()),
+        ("/sound_transfers", d.sound_transfers.is_some()),
+        ("/resources", d.resources.is_some()),
         ("/loads_sounds_of", d.loads_sounds_of.is_some()),
         ("/identity", d.identity.is_some()),
         ("/sysex", d.sysex.is_some()),
@@ -687,10 +739,8 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     for key in d.remarks.keys() {
         loss(&mut losses, format!("/{}", segment(key)), "the DTD has no element for it");
     }
-    for (n, s) in sources.iter().enumerate() {
-        for field in uncarried_source_fields(s) {
-            loss(&mut losses, format!("/sources/{n}/{}", segment(&field)), "the Author carries the credit and the licence of a source, nothing more");
-        }
+    for (list, n, field) in uncarried_device_source_fields(d) {
+        loss(&mut losses, format!("/{list}/{n}/{}", segment(&field)), "the Author carries the credit and the licence of a source, nothing more");
     }
     if let Some(p) = &d.params {
         for field in ["get_frame", "set_frame", "value_type"] {
@@ -707,7 +757,8 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
         loss(&mut losses, format!("/commands/{n}"), "a command is a message sent on demand: MIDNAM names what a device holds, it sends nothing");
     }
 
-    let controls = controls_of(d, &mut losses);
+    let given = typed(d);
+    let controls = controls_of(d, &given, &mut losses);
 
     // The notes of the triggers.
     let mut notes: Vec<(i64, &str)> = Vec::new();
@@ -756,7 +807,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     w.out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     w.out.push_str(&format!("<!DOCTYPE MIDINameDocument PUBLIC \"{PUBLIC_ID}\" \"{SYSTEM_ID}\">\n"));
     w.open("MIDINameDocument", &[]);
-    w.text("Author", &credit_text(sources));
+    w.text("Author", &device_credit(d));
     w.open("MasterDeviceNames", &[]);
     w.text("Manufacturer", info.vendor.as_deref().unwrap_or(""));
     w.text("Model", &info.name);
@@ -811,14 +862,8 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     }
     for (n, b) in banks.iter().enumerate() {
         let at = format!("/programs/banks/{n}");
-        for (field, present) in [("display", b.display.is_some()), ("channel", b.channel.is_some()), ("selects", b.selects.is_some())] {
-            if present {
-                loss(&mut losses, format!("{at}/{field}"), "a PatchBank has a name and a bank select: nothing for it");
-            }
-        }
-        for key in b.remarks.keys() {
-            loss(&mut losses, format!("{at}/{}", segment(key)), "the DTD has no element for it");
-        }
+        let carried = ["name", "msb", "lsb", "size", "first_pc", "first_number"];
+        lose_all_but(&given, &at, &carried, "a PatchBank has a name, a bank select and patch numbers: nothing for it", &mut losses);
         w.open("PatchBank", &[("Name", b.name.clone())]);
         if b.msb.is_some() || b.lsb.is_some() {
             w.open("MIDICommands", &[]);
@@ -864,7 +909,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
         for c in &controls {
             let (kind, number) = c.binding.type_and_number();
             w.open("Control", &[("Type", kind.into()), ("Number", number), ("Name", c.name.clone())]);
-            let mut values = vec![("Min", c.range.map_or(0, |r| r[0]).to_string()), ("Max", c.range.map_or(c.binding.span(), |r| r[1]).to_string())];
+            let mut values = vec![("Min", c.range.map_or(0, |r| r[0]).to_string()), ("Max", c.range.map_or(c.span, |r| r[1]).to_string())];
             if let Some(default) = c.default {
                 values.push(("Default", default.to_string()));
             }

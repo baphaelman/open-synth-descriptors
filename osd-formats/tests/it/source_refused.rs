@@ -151,7 +151,7 @@ fn import_into_takes_a_source_whose_id_no_source_of_the_base_has() {
 /// Changes of a source that the reader of 0.7 accepts.
 fn accepted() -> Vec<Change> {
     let mut out: Vec<Change> = Vec::new();
-    let kinds = ["hardware-verified", "hardware-observed", "software-verified", "vendor-doc", "vendor-osc-api", "vendor-self-described", "third-party-osc", "community-re", "contributed", "test-fixture", "x-acme-forum"];
+    let kinds = ["hardware-verified", "hardware-observed", "software-verified", "vendor-doc", "vendor-osc-api", "vendor-self-described", "third-party-osc", "community-re", "contributed", "test-fixture", "inferred", "x-acme-forum"];
     for kind in kinds {
         out.push(Box::new(move |s| s.kind = kind.to_string()));
     }

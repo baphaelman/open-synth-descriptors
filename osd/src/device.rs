@@ -3,7 +3,7 @@
 //! the device's.
 
 use crate::json::{
-    at_least, closed, int, list, list_of, obj, object, words, Any, At, Bool, Codec, Dict, Nullable, Object, Opt, Pair,
+    at_least, closed, field, int, list, list_of, obj, object, put, words, Any, At, Bool, Codec, Dict, Nullable, Object, Opt, Pair,
     Word, ADDRESS, INTEGER, STRING,
 };
 use crate::json::{matching, Text};
@@ -554,16 +554,22 @@ fn check_controls_0_7(d: &Device) -> Result<(), Fault> {
         for (m, w) in ways.iter().enumerate() {
             check_contexts_of_way(d, w, &format!("{at}/ways/{m}"), sysex)?;
         }
+        // The ways of a reading hold in contexts as those of the entry, but claim nothing.
+        for (i, r) in readings.iter().flat_map(|l| l.iter()).enumerate() {
+            for (m, w) in r.ways.iter().flatten().enumerate() {
+                check_contexts_of_way(d, w, &format!("{at}/readings/{i}/ways/{m}"), sysex)?;
+            }
+        }
         let Some([lo, hi]) = scale else { continue };
         if let Some(v) = default.filter(|v| *v < lo || *v > hi) {
             return Err(Fault { kind: FaultKind::BadValue, file: None, pointer: format!("{at}/default"), rule: format!("the default {v} is outside the scale {lo}..{hi}") });
         }
         for (i, r) in readings.iter().flat_map(|l| l.iter()).enumerate() {
-            let Some([a, b]) = r.range else { continue };
-            if a > b || a < lo || b > hi {
+            if let Some([a, b]) = r.range.filter(|[a, b]| a > b || *a < lo || *b > hi) {
                 let rule = format!("the range {a}..{b} is not inside the scale {lo}..{hi} (low above high or outside)");
                 return Err(Fault { kind: FaultKind::BadValue, file: None, pointer: format!("{at}/readings/{i}/range"), rule });
             }
+            check_values(r.values.as_ref(), [lo, hi], &format!("{at}/readings/{i}/values"))?;
         }
         check_values(values, [lo, hi], &format!("{at}/values"))?;
     }
@@ -617,7 +623,11 @@ fn check_meanings(d: &Device, e: &CcEntry, at: &str) -> Result<(), Fault> {
     if let Some(k) = e.readings.iter().flatten().position(|r| r.title.is_some()) {
         return left(format!("readings/{k}/title"), "a reading of a control with possible meanings has no title");
     }
-    if e.values.is_some() && meanings.iter().any(|m| m.values.is_some()) {
+    let named = meanings.iter().any(|m| m.values.is_some());
+    if let Some(k) = e.readings.iter().flatten().position(|r| r.values.is_some()).filter(|_| named) {
+        return left(format!("readings/{k}/values"), "a reading of a control one of whose meanings has values has no values");
+    }
+    if e.values.is_some() && named {
         return left("values".into(), "values are written in the meanings or on the entry, not both");
     }
     Ok(())
@@ -1111,7 +1121,10 @@ object! {
         "revision" revision: Option<String> = Opt(STRING),
         /// The device's own address prefix (`/minilogue`).
         "osc_prefix" osc_prefix: String = ADDRESS,
-        "device_id" device_id: Option<Vec<u8>> = Opt(list(U7)),
+        /// The bytes that name the product in the SysEx header, from 0 to any number of them
+        /// (5.3.5 of `spec/0.7.md`); `device.device_id` in a text before 0.7. Not the unit
+        /// number, which is `identity.device_id`.
+        "sysex_product_id" sysex_product_id: Option<Vec<u8>> = Opt(list(U7)),
         /// Most messages a second the device takes; 0: no limit known.
         "rate_limit_hz" rate_limit_hz: Option<i64> = Opt(at_least(0)),
         "kind" kind: Option<DeviceKind> = Opt(closed()),
@@ -1435,7 +1448,7 @@ object! {
         "section" section: Option<String> = Opt(STRING),
         /// The accounts of this control, each with its state and the firmware it holds for (0.7);
         /// never empty.
-        "readings" readings: Option<Vec<ControlReading>> = Opt(list_of(obj(), 1, usize::MAX)),
+        "readings" readings: Option<Vec<ControlReading>> = Opt(ControlReadings { sysex: false }),
         /// What the control expects: continuous (default), switch,
         /// momentary, trigger, clock or discrete; other words are allowed.
         "expects" expects: Option<String> = Opt(STRING),
@@ -1826,7 +1839,7 @@ object! {
         "section" section: Option<String> = Opt(STRING),
         /// The accounts of this control, each with its state and the firmware it holds for (0.7);
         /// never empty.
-        "readings" readings: Option<Vec<ControlReading>> = Opt(list_of(obj(), 1, usize::MAX)),
+        "readings" readings: Option<Vec<ControlReading>> = Opt(ControlReadings { sysex: true }),
         "expects" expects: Option<String> = Opt(STRING),
         /// Named values: each with its value in the reference scale and its title (0.7).
         "values" values: Option<NamedValues> = Opt(NamedValuesCodec),
@@ -1990,23 +2003,16 @@ object! {
         /// osc-bridge extension: a Lua script that changes the message
         /// before it is sent.
         "script" script: Option<String> = Opt(STRING),
-        /// The accounts of this command, each with its state and the firmware it holds for (0.7);
+        /// The accounts of this command, each with the firmware it holds for (0.7);
         /// never empty. The command itself is its own reading when this is absent.
         "readings" readings: Option<Vec<Reading>> = Opt(list_of(obj(), 1, usize::MAX)),
     }
-}
-
-words! {
-    /// How far a reading is held (0.7), the ranks of Wikidata: `valid` is preferred, `to-confirm`
-    /// normal, `refuted` deprecated.
-    ReadingState { Valid = "valid", ToConfirm = "to-confirm", Refuted = "refuted", }
 }
 
 object! {
     /// One account of a command for a firmware (0.7), kept raw: `title` and `args` replace those of
     /// the command for whoever shows the reading, and are never merged with them.
     Reading {
-        "state" state: ReadingState = closed(),
         "firmware" firmware: String = STRING,
         /// The `id` of a source of the descriptor that holds this account; never empty.
         "source" source: Option<String> = Opt(NOT_EMPTY),
@@ -2016,35 +2022,116 @@ object! {
     }
 }
 
-object! {
-    /// One account of a control for a firmware (0.7), kept raw: `title` and `range` are those
-    /// written, never merged with the control's. The `range` is on the reference scale of the control.
-    ControlReading {
-        "state" state: ReadingState = closed(),
-        "firmware" firmware: String = STRING,
-        /// The `id` of a source of the descriptor that holds this account; never empty.
-        "source" source: Option<String> = Opt(NOT_EMPTY),
-        /// The name a person reads; never empty.
-        "title" title: Option<String> = Opt(NOT_EMPTY),
-        /// The range of the control in this reading, `[lowest, highest]`, inside the reference scale.
-        "range" range: Option<[i64; 2]> = Opt(Pair),
+/// One account of a control for a firmware (0.7), kept raw: `title`, `ways`, `range` and `values`
+/// are the pieces it writes, never merged with the control's (proposal 0027). Its ways claim no
+/// message.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ControlReading {
+    pub firmware: String,
+    /// The `id` of a source of the descriptor that holds this account; never empty.
+    pub source: Option<String>,
+    /// The name a person reads; never empty.
+    pub title: Option<String>,
+    /// Messages of the control in this reading, of the kinds its table takes; never empty.
+    pub ways: Option<Vec<Way>>,
+    /// The range of the control in this reading, `[lowest, highest]`, inside the reference scale.
+    pub range: Option<[i64; 2]>,
+    /// Named values of the control in this reading, inside the reference scale; never empty.
+    pub values: Option<NamedValues>,
+    /// The place in the document of the `source` where the pieces are read; it needs a `source`.
+    pub locator: Option<Locator>,
+    /// The keys starting with `_`: notes for people, kept as they are.
+    pub remarks: crate::json::Remarks,
+}
+
+/// The readings of a control, never empty: those of `params` (`sysex`) or of `cc_params`, whose
+/// ways are of the kinds their table takes.
+pub(crate) struct ControlReadings {
+    pub(crate) sysex: bool,
+}
+
+impl ControlReadings {
+    const KEYS: [&'static str; 7] = ["firmware", "source", "title", "ways", "range", "values", "locator"];
+
+    fn one(&self, v: &Value, at: &At) -> Result<ControlReading, Fault> {
+        let o = crate::json::keys(v, at, &Self::KEYS)?;
+        let reading = ControlReading {
+            firmware: field(o, "firmware", at, STRING)?,
+            source: field(o, "source", at, Opt(NOT_EMPTY))?,
+            locator: field(o, "locator", at, Opt(LocatorCodec))?,
+            title: field(o, "title", at, Opt(NOT_EMPTY))?,
+            ways: field(o, "ways", at, Opt(list_of(WayOf { sysex: self.sysex }, 1, usize::MAX)))?,
+            range: field(o, "range", at, Opt(Pair))?,
+            values: field(o, "values", at, Opt(list_of(obj::<NamedValue>(), 1, usize::MAX)))?.map(NamedValues),
+            remarks: crate::json::remarks(o, &Self::KEYS),
+        };
+        if reading.locator.is_some() && reading.source.is_none() {
+            return Err(At::Key(at, "source").fault(FaultKind::Missing, "source is required with a locator: a place is a place in a document"));
+        }
+        Ok(reading)
+    }
+
+    fn written(&self, r: &ControlReading) -> Value {
+        let mut o = serde_json::Map::new();
+        put(&mut o, "firmware", STRING, &r.firmware);
+        put(&mut o, "source", Opt(NOT_EMPTY), &r.source);
+        put(&mut o, "locator", Opt(LocatorCodec), &r.locator);
+        put(&mut o, "title", Opt(NOT_EMPTY), &r.title);
+        put(&mut o, "ways", Opt(list(WayOf { sysex: self.sysex })), &r.ways);
+        put(&mut o, "range", Opt(Pair), &r.range);
+        put(&mut o, "values", Opt(NamedValuesCodec), &r.values);
+        crate::json::put_remarks(&mut o, &r.remarks);
+        Value::Object(o)
     }
 }
 
-/// The readings that hold for `firmware`: those written for that very text, `valid` then
-/// `to-confirm` then (if `with_refuted`) `refuted`, each state in the order written; when there
-/// are none, every reading that is not `refuted` (all if `with_refuted`) in the order written.
-fn pick_readings<'a, R>(all: &'a [R], firmware: &str, with_refuted: bool, state: impl Fn(&R) -> ReadingState, fw: impl Fn(&R) -> &str) -> Vec<&'a R> {
-    let wanted = |r: &&R| with_refuted || state(r) != ReadingState::Refuted;
-    let mut held: Vec<&R> = all.iter().filter(|r| fw(r) == firmware).filter(wanted).collect();
-    if held.is_empty() {
-        return all.iter().filter(wanted).collect();
+impl Codec for ControlReadings {
+    type T = Vec<ControlReading>;
+    fn read(&self, v: &Value, at: &At) -> Result<Vec<ControlReading>, Fault> {
+        let items = v.as_array().filter(|a| !a.is_empty()).ok_or_else(|| at.bad("a list of at least 1"))?;
+        items.iter().enumerate().map(|(i, x)| self.one(x, &At::Index(at, i))).collect()
     }
-    held.sort_by_key(|r| match state(r) {
-        ReadingState::Valid => 0,
-        ReadingState::ToConfirm => 1,
-        ReadingState::Refuted => 2,
-    });
+    fn write(&self, t: &Vec<ControlReading>) -> Option<Value> {
+        Some(Value::Array(t.iter().map(|r| self.written(r)).collect()))
+    }
+}
+
+object! {
+    /// The place in the document of a source (0.7): one `page` or one `section`, as the document
+    /// prints it. The text is not parsed.
+    Locator {
+        /// One page, by the number or label printed on it; never empty.
+        "page" page: Option<String> = Opt(NOT_EMPTY),
+        /// One section, as the document prints its number or heading; never empty.
+        "section" section: Option<String> = Opt(NOT_EMPTY),
+    }
+}
+
+/// A `locator`: an object of the two keys, holding one of them and only one, judged before the text
+/// of the place (the order of the faults of proposal 0027).
+struct LocatorCodec;
+
+impl Codec for LocatorCodec {
+    type T = Locator;
+    fn read(&self, v: &Value, at: &At) -> Result<Locator, Fault> {
+        let o = crate::json::keys(v, at, Locator::KEYS)?;
+        if o.contains_key("page") == o.contains_key("section") {
+            return Err(at.bad("one of page and section"));
+        }
+        Locator::read(v, at)
+    }
+    fn write(&self, t: &Locator) -> Option<Value> {
+        Some(t.write())
+    }
+}
+
+/// The readings that hold for `firmware`: those written for that very text, in the order written;
+/// when there are none, every reading in the order written.
+fn pick_readings<'a, R>(all: &'a [R], firmware: &str, fw: impl Fn(&R) -> &str) -> Vec<&'a R> {
+    let held: Vec<&R> = all.iter().filter(|r| fw(r) == firmware).collect();
+    if held.is_empty() {
+        return all.iter().collect();
+    }
     held
 }
 
@@ -2053,8 +2140,8 @@ macro_rules! control_readings {
         impl $entry {
             /// The readings that hold for `firmware`, by the rule of a command's
             /// (`Command::readings_for`). A control without `readings` gives none.
-            pub fn readings_for(&self, firmware: &str, with_refuted: bool) -> Vec<&ControlReading> {
-                pick_readings(self.readings.as_deref().unwrap_or_default(), firmware, with_refuted, |r| r.state, |r| r.firmware.as_str())
+            pub fn readings_for(&self, firmware: &str) -> Vec<&ControlReading> {
+                pick_readings(self.readings.as_deref().unwrap_or_default(), firmware, |r| r.firmware.as_str())
             }
         }
     };
@@ -2063,13 +2150,12 @@ control_readings!(CcEntry);
 control_readings!(ParamEntry);
 
 impl Command {
-    /// The readings that hold for `firmware`, best first: those written for that very text,
-    /// `valid` then `to-confirm` then (if `with_refuted`) `refuted`, each state in the order
-    /// written; when there are none, every reading of the command that is not `refuted` (all of them
-    /// if `with_refuted`) in the order written, none chosen. A command without `readings` gives
-    /// none: its own reading is the command itself.
-    pub fn readings_for(&self, firmware: &str, with_refuted: bool) -> Vec<&Reading> {
-        pick_readings(self.readings.as_deref().unwrap_or_default(), firmware, with_refuted, |r| r.state, |r| r.firmware.as_str())
+    /// The readings that hold for `firmware`: those written for that very text, in the order
+    /// written; when there are none, every reading of the command in the order written, none
+    /// chosen. The order carries no preference. A command without `readings` gives none: its own
+    /// reading is the command itself.
+    pub fn readings_for(&self, firmware: &str) -> Vec<&Reading> {
+        pick_readings(self.readings.as_deref().unwrap_or_default(), firmware, |r| r.firmware.as_str())
     }
 }
 
@@ -2259,18 +2345,14 @@ pub(crate) fn rename_key(o: &serde_json::Map<String, Value>, from: &str, to: &st
 }
 
 /// The keys 0.7 removes from the objects the format closes, as paths from the root of a device or
-/// a profile (`*` is every entry of a list). A reader of 0.7 refuses them as unknown fields,
+/// a profile (`*` is every entry of a list); `device.revision`, `transform_reverse` and `identity.sends` stay. A reader of 0.7 refuses them as unknown fields,
 /// the date of a source of `sources` and of `midi_of_sources` too, though a source is an open
 /// object. The converter 0.6 to 0.7 drops them, but for that date, which it keeps as a note
 /// ([`drop_removed_in_0_7`]).
 const REMOVED_IN_0_7: &[&[&str]] = &[
-    &["cc_params", "entries", "*", "transform_reverse"],
-    &["params", "entries", "*", "transform_reverse"],
-    &["device", "revision"],
     &["device", "transport", "rate_limit_hz"],
     &["sysex", "footer"],
     &["midi_out", "note_offset"],
-    &["identity", "sends"],
     &["sources", "*", "imported_at"],
     &["midi_of_sources", "*", "imported_at"],
 ];
@@ -2290,6 +2372,7 @@ const FROM_0_7: &[&[&str]] = &[
     &["params", "entries", "*", "description"],
     &["cc_params", "entries", "*", "polarity"],
     &["identity", "manufacturerId"],
+    &["device", "sysex_product_id"],
     &["identity", "endpoint_name"],
     &["commands", "*", "id"],
     &["commands", "*", "title"],
@@ -2394,6 +2477,34 @@ pub(crate) fn drop_removed_in_0_7(v: &mut Value) {
     REMOVED_IN_0_7.iter().filter(|path| !of_a_source(path)).for_each(|path| walk(v, path));
 }
 
+/// The pointers, in `v`, of the fields 0.7 removes that `v` carries ([`drop_removed_in_0_7`] drops them),
+/// but the `imported_at` of a source, which the chain keeps as a note.
+pub(crate) fn removed_pointers_in_0_7(v: &Value) -> Vec<String> {
+    fn walk(v: &Value, path: &[&str], at: &str, out: &mut Vec<String>) {
+        let Some((key, rest)) = path.split_first() else { return };
+        match (*key, v) {
+            ("*", Value::Array(items)) => items.iter().enumerate().for_each(|(i, x)| walk(x, rest, &format!("{at}/{i}"), out)),
+            (_, Value::Object(o)) if rest.is_empty() => {
+                if o.contains_key(*key) {
+                    out.push(format!("{at}/{key}"));
+                }
+            }
+            (_, Value::Object(o)) => {
+                if let Some(x) = o.get(*key) {
+                    walk(x, rest, &format!("{at}/{key}"), out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    REMOVED_IN_0_7
+        .iter()
+        .filter(|path| !matches!(path.first(), Some(&("sources" | "midi_of_sources"))))
+        .for_each(|path| walk(v, path, "", &mut out));
+    out
+}
+
 /// A descriptor of 0.7 that names its credit `sources` carries no `_sources`, whatever its value.
 fn refuse_legacy_sources(o: &serde_json::Map<String, Value>, at: &At) -> Result<(), Fault> {
     match o.contains_key(LEGACY_SOURCES) {
@@ -2427,11 +2538,15 @@ pub(crate) fn read_device_claims(v: &Value, at: &At, claims: Claims) -> Result<D
     // with its checks, and lifted to ways.
     let (mut lifted, kept) = crate::flat::lift(o, schema, at, claims)?;
     move_manufacturer_id(&mut lifted);
+    rename_device_id(&mut lifted);
     let rules = take_port_names(&mut lifted, at)?;
     let renamed = Value::Object(rename_key(&lifted, LEGACY_SOURCES, "sources"));
     let mut device = Device::read(&renamed, at).map_err(|mut f| {
         if f.pointer == "/sources" || f.pointer.starts_with("/sources/") {
             f.pointer = format!("/_{}", &f.pointer[1..]);
+        }
+        if let Some(rest) = f.pointer.strip_prefix("/device/sysex_product_id") {
+            f.pointer = format!("/device/{DEVICE_ID}{rest}");
         }
         f
     })?;
@@ -2524,7 +2639,7 @@ pub(crate) fn write_profile(p: &Profile) -> Value {
 /// `device.manufacturer_id` of a device of a version before 0.7 as 0.7 says it: `identity.manufacturerId`,
 /// the same bytes, the block made when the file has none. A file with `midi_of` and no `identity` block
 /// gets none (the block would replace its target's, `manufacturerId` included): the value stays at
-/// `device._manufacturer_id`, a note. `device_id` stays in `device`.
+/// `device._manufacturer_id`, a note.
 pub(crate) fn move_manufacturer_id(v: &mut serde_json::Map<String, Value>) {
     let Some(Value::Object(device)) = v.get_mut("device") else { return };
     if !device.contains_key("manufacturer_id") {
@@ -2544,6 +2659,25 @@ pub(crate) fn move_manufacturer_id(v: &mut serde_json::Map<String, Value>) {
     if let Value::Object(i) = identity {
         i.insert("manufacturerId".into(), bytes);
     }
+}
+
+/// The key of the bytes that name the product in the SysEx header, before 0.7.
+const DEVICE_ID: &str = "device_id";
+/// Their key from 0.7.
+const PRODUCT_ID: &str = "sysex_product_id";
+
+/// The key `from` of the `device` block takes the name `to`, at the same place, its value unchanged.
+fn rename_device_key(v: &mut serde_json::Map<String, Value>, from: &str, to: &str) {
+    if let Some(Value::Object(device)) = v.get_mut("device") {
+        if device.contains_key(from) {
+            *device = rename_key(device, from, to);
+        }
+    }
+}
+
+/// `device.device_id` of a device of a version before 0.7 as 0.7 says it: `device.sysex_product_id`.
+pub(crate) fn rename_device_id(v: &mut serde_json::Map<String, Value>) {
+    rename_device_key(v, DEVICE_ID, PRODUCT_ID);
 }
 
 /// The other way, for a device of a version before 0.7 written as its text had it.
@@ -2578,6 +2712,9 @@ pub(crate) fn write_device(d: &Device) -> Value {
             let kept = d.cc_params.iter().flat_map(|t| &t.entries).map(|e| e.flat.as_deref()).collect::<Vec<_>>();
             crate::flat::flatten(&mut v, d.schema, &kept);
             manufacturer_id_to_device(&mut v);
+            if let Value::Object(o) = &mut v {
+                rename_device_key(o, PRODUCT_ID, DEVICE_ID);
+            }
             port_rules_to_names(&mut v);
             v
         }

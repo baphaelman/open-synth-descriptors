@@ -139,7 +139,7 @@ pub(crate) fn blank_device(name: String, vendor: Option<String>, source: &Source
             vendor,
             revision: None,
             osc_prefix: prefix,
-            device_id: None,
+            sysex_product_id: None,
             rate_limit_hz: None,
             kind: None,
             transport: None,

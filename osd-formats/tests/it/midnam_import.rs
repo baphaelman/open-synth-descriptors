@@ -274,7 +274,7 @@ fn a_patch_named_as_the_export_names_it_is_not_a_loss_and_a_second_model_is() {
 fn what_the_file_does_not_say_is_not_invented() {
     let (d, _) = imported(&rich_text());
     let device = &d["device"];
-    for key in ["revision", "manufacturer_id", "device_id", "kind", "transport"] {
+    for key in ["revision", "manufacturer_id", "device_id", "sysex_product_id", "kind", "transport"] {
         assert!(device.get(key).is_none(), "{key} is invented: {device}");
     }
     for key in ["identity", "sysex", "commands", "midi_out", "midi_in", "replies", "params"] {

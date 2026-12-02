@@ -168,7 +168,7 @@ fn a_0_6_device_without_midi_of_has_its_manufacturer_id_moved_to_the_identity_wi
         let out = converted(&d);
         assert_eq!(identity_of(&out), json!({"manufacturerId": bytes}), "{out}");
         assert!(out["device"].get("manufacturer_id").is_none() && out["device"].get("_manufacturer_id").is_none(), "{out}");
-        assert_eq!(out["device"]["device_id"], json!([5]));
+        assert_eq!(out["device"]["sysex_product_id"], json!([5]));
     }
 }
 
@@ -198,7 +198,7 @@ fn a_midi_of_file_without_an_identity_block_gets_none_and_keeps_the_value_as_a_n
     assert!(out.get("identity").is_none(), "{out}");
     assert_eq!(out["device"]["_manufacturer_id"], json!([0, 32, 41]));
     assert!(out["device"].get("manufacturer_id").is_none());
-    assert_eq!(out["device"]["device_id"], json!([1]));
+    assert_eq!(out["device"]["sysex_product_id"], json!([1]));
     assert_eq!(converted(&out), out, "the note is kept as it is");
     assert_eq!(written(&out)["device"]["_manufacturer_id"], json!([0, 32, 41]), "and written back");
 }
@@ -210,7 +210,7 @@ fn a_device_without_manufacturer_id_gets_none_and_no_identity_block() {
     let out = converted(&d);
     assert!(out.get("identity").is_none(), "{out}");
     assert!(out["device"].get("_manufacturer_id").is_none());
-    assert_eq!(out["device"]["device_id"], json!([5]));
+    assert_eq!(out["device"]["sysex_product_id"], json!([5]));
     let with_identity = converted(&doc(S6, json!({"identity": {"reply": [240, 126, "any", 6, 2]}})));
     assert!(with_identity["identity"].get("manufacturerId").is_none());
 }

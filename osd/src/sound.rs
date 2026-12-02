@@ -66,6 +66,51 @@ impl Codec for KindCodec {
     }
 }
 
+/// The category of a sound, in the form its version writes.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Category {
+    /// Before 0.7: one text.
+    Text(String),
+    /// From 0.7: a list of texts, in the order written; empty says no category.
+    List(Vec<String>),
+}
+
+/// The codec of `category`: either form. [`check_category_form`] judges the form of a version.
+pub struct CategoryCodec;
+
+impl Codec for CategoryCodec {
+    type T = Category;
+    fn read(&self, v: &Value, at: &At) -> Result<Category, Fault> {
+        match v {
+            Value::Array(_) => list(STRING).read(v, at).map(Category::List),
+            _ => STRING.read(v, at).map(Category::Text),
+        }
+    }
+    fn write(&self, t: &Category) -> Option<Value> {
+        match t {
+            Category::Text(text) => STRING.write(text),
+            Category::List(names) => list(STRING).write(names),
+        }
+    }
+}
+
+/// From 0.7 the `category` of a sound is a list, before it one text. Judged on the value given,
+/// before the sound is read, so that the other form is refused at `/category` whatever it holds.
+pub(crate) fn check_category_form(v: &Value, at: &At, schema: Option<Version>) -> Result<(), Fault> {
+    let Some(category) = v.get("category") else { return Ok(()) };
+    let from_0_7 = schema >= Some(Version::V0_7);
+    if from_0_7 == category.is_array() {
+        return Ok(());
+    }
+    let rule = match (from_0_7, category.is_string()) {
+        (true, _) => "a list of texts: from 0.7 category is a list",
+        (false, _) if category.is_array() => "a string: before 0.7 category is one text",
+        // Another value before 0.7 is the codec's to refuse.
+        (false, _) => return Ok(()),
+    };
+    Err(At::Key(at, "category").fault(FaultKind::BadValue, rule))
+}
+
 object! {
     /// A shared sound, kit, pattern or sequence, project, bank of the
     /// author's sounds, or MIDI clip.
@@ -88,7 +133,11 @@ object! {
         /// The sound it is a version of.
         "derived_from" derived_from: Option<Link> = Opt(obj()),
         "description" description: Option<String> = Opt(at_most(500)),
-        "category" category: Option<String> = Opt(STRING),
+        /// The musical categories (0.7: a list, as ProgramList; before it one text).
+        "category" category: Option<Category> = Opt(CategoryCodec),
+        /// The `id` of the entry of `sources` that gave `category` (0.7); without it the category
+        /// is the descriptor's.
+        "category_source" category_source: Option<String> = Opt(STRING),
         "genres" genres: Option<Vec<String>> = Opt(list(STRING)),
         "tags" tags: Option<Vec<String>> = Opt(list(STRING)),
         /// Beats per minute, for a sequence or clip.
@@ -238,6 +287,7 @@ fn device_unless_clip(s: &Sound, at: &At) -> Result<(), Fault> {
     check_external_ids(s, at)?;
     check_needs_and_made_on(s, at)?;
     check_sound_credit(s, at)?;
+    check_category_source(s, at)?;
     if crate::is_05_form(s.schema) {
         let from_0_7 = s.schema >= Some(crate::Version::V0_7);
         crate::vocabulary::check_license(s.license.as_deref(), from_0_7, "/license")?;
@@ -261,6 +311,25 @@ fn check_sound_credit(s: &Sound, at: &At) -> Result<(), Fault> {
     let mut lists = vec![(at.pointer(), &s.sources)];
     lists.extend(s.made_on.iter().map(|a| (made_on.clone(), &a.sources)));
     check_credit(s.schema, &lists)
+}
+
+/// `category_source` goes with a `category`, an empty list saying none, and names an `id` of the sources of the sound, those of
+/// `made_on` left out.
+fn check_category_source(s: &Sound, at: &At) -> Result<(), Fault> {
+    let Some(id) = s.category_source.as_deref() else { return Ok(()) };
+    let none = match &s.category {
+        None => true,
+        Some(Category::List(names)) => names.is_empty(),
+        Some(Category::Text(_)) => false,
+    };
+    let rule = if none {
+        "category_source goes with a category".to_string()
+    } else if s.sources.iter().flatten().any(|source| source.id.as_deref() == Some(id)) {
+        return Ok(());
+    } else {
+        format!("the source {id} names no id of the sources")
+    };
+    Err(At::Key(at, "category_source").fault(FaultKind::BadValue, rule))
 }
 
 object! {

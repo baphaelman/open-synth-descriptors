@@ -1,0 +1,9 @@
+{
+  "_about": "A named value of a reading lies inside the reference scale of the entry; only the reader sees it.",
+  "read": "device",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/0/readings/0/values/0/value"
+  }
+}

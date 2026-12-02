@@ -1,0 +1,113 @@
+{
+  "_about": "A reading of a control writes the ways and the named values it judges; the reader gives them as written, never merged with those of the entry.",
+  "read": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "sources": [
+      {
+        "id": "bench",
+        "type": "hardware-verified",
+        "title": "Tests on a unit",
+        "license": "CC0-1.0"
+      }
+    ],
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/oscillator/wave",
+          "title": "Wave",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                70
+              ]
+            },
+            {
+              "ctrlType": "nrpn",
+              "ctrlIndex": [
+                1,
+                32
+              ],
+              "value_bits": 14
+            }
+          ],
+          "values": [
+            {
+              "value": 0,
+              "title": "Sine"
+            },
+            {
+              "value": 1,
+              "title": "Triangle"
+            },
+            {
+              "value": 2,
+              "title": "Pulse"
+            },
+            {
+              "value": 3,
+              "title": "Saw"
+            },
+            {
+              "value": 4,
+              "title": "Noise"
+            },
+            {
+              "value": 5,
+              "title": "Organ"
+            },
+            {
+              "value": 6,
+              "title": "Bell"
+            },
+            {
+              "value": 7,
+              "title": "Voice"
+            },
+            {
+              "value": 8,
+              "title": "Digital"
+            },
+            {
+              "value": 9,
+              "title": "User"
+            }
+          ],
+          "readings": [
+            {
+              "firmware": "1.1",
+              "source": "bench",
+              "ways": [
+                {
+                  "ctrlType": "cc",
+                  "ctrlIndex": [
+                    70
+                  ]
+                }
+              ],
+              "values": [
+                {
+                  "value": 0,
+                  "title": "Sine"
+                },
+                {
+                  "value": 1,
+                  "title": "Triangle"
+                },
+                {
+                  "value": 2,
+                  "title": "Square"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

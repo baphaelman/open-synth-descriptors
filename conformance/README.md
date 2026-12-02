@@ -29,7 +29,7 @@ param_path, outcome}` per setting, `outcome` being `equal`, `differ` or
 
 A reading case that expects a result may add `warnings` (from suite 1.5.0): the ordered list of
 `{kind, pointer}` the reader reports on the descriptor, none of which refuses it. `kind` is
-`PartialControl` (an entry of `cc_params` or `params` that reaches no message, at the entry: it is
+`PartialControl` (an entry of `cc_params` or `params` that gives no message fully known, at the entry: it is
 to be completed), `UnconfirmedPlace` (0.6 and 0.7, from suite 1.16.0: a place of a sound transfer
 whose control that transfer places at places that differ, at the `control` of the place,
 `/sound_transfers/<n>/places/<m>/control`, one for each of these places, none for identical places

@@ -1,9 +1,11 @@
 //! The text and the losses of the Electra One, MIDI CSV and triggers CSV exports, and the device
 //! and the losses of the Electra One import, each pinned whole (docs/CADRE.md R8,
 //! docs/CADRE.md R16): every loss with its place, its reason and its rank in the list, for a
-//! device before 0.7, whose losses are ordered on the descriptor as given and compared on its
-//! conversion to 0.7, and for a command of 0.7 whose checksum has no length, which the comparison
-//! completes and the order does not. The expected files are under tests/data/pinned/.
+//! device before 0.7, exported as its conversion to 0.7, the loss of each field no way of a
+//! control says standing where the conversion's export names the note `_incomplete` that holds it,
+//! or after the loss of the control itself when it names none; for a device the chain refuses,
+//! exported from its typed form; and for a command of 0.7 whose checksum has no length, which the
+//! comparison completes and the order does not. The expected files are under tests/data/pinned/.
 
 use crate::common::electra::{cc7, control, other, preset, source};
 use crate::common::{device_from, resolved};
@@ -104,7 +106,7 @@ fn device_of_0_7_with_checksums_without_length() -> Value {
             {"osc": "/filter/dump", "id": 3, "title": "A command whose title is far too long to show", "section": "Filter",
              "description": "Asks", "notes": "n",
              "args": [{"name": "value", "type": "u7", "range": [1, 10], "values": {"on": 1}, "default": 3, "_zz": "n"}],
-             "readings": [{"state": "valid", "firmware": "1.0"}],
+             "readings": [{"firmware": "1.0"}],
              "frame": [240, 65, 16, {"arg": "value"}, {"checksum": "twos7", "from": 1}, 247], "_zz": "n", "_a/b~c": "n"},
             {"osc": "/lfo/reset", "section": "Lfo", "notes": "n", "frame": [240, 65, 1, {"checksum": "sum7", "from": 0}, 247]},
             {"osc": "/filter/added", "title": "Added", "section": "Filter", "args": [{"name": "value", "type": "u7"}],

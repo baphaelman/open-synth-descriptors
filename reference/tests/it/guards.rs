@@ -1,13 +1,13 @@
 //! The guards: the floor of each kind and the committed list of the properties without description.
 
 use super::build::{run, SCHEMAS};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
 const KINDS: [&str; 6] = ["device", "profile", "sound", "fingerprint", "firmware", "assembly"];
 
-fn counts() -> BTreeMap<String, usize> {
-    let res = run(&["count", SCHEMAS]);
+fn counts(schemas: &str) -> BTreeMap<String, usize> {
+    let res = run(&["count", schemas]);
     String::from_utf8(res.stdout)
         .unwrap()
         .lines()
@@ -24,30 +24,19 @@ fn floors() -> BTreeMap<String, usize> {
     serde_json::from_str(&text).unwrap()
 }
 
-#[test]
-fn each_kind_holds_at_least_its_committed_floor_of_described_properties() {
-    let floors = floors();
-    let now = counts();
-    for k in KINDS {
-        let floor = *floors.get(k).unwrap_or_else(|| panic!("no floor for {k}"));
-        assert!(now[k] >= floor, "{k}: {} described, floor {floor}", now[k]);
-    }
-    assert_eq!(floors.len(), KINDS.len(), "one floor per kind, no global floor");
-}
-
 const SCHEMAS_0_7: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../schemas/0.7");
 
 #[test]
-fn the_0_7_schemas_hold_at_least_the_floor_of_described_properties_of_each_kind() {
+fn the_floor_of_each_kind_is_exactly_the_count_of_described_properties_of_0_7() {
     let res = run(&["count", SCHEMAS_0_7]);
     assert_eq!(res.status.code(), Some(0), "{}", String::from_utf8_lossy(&res.stderr));
-    let text = String::from_utf8(res.stdout).unwrap();
     let floors = floors();
-    for k in KINDS {
-        let line = text.lines().find(|l| l.starts_with(&format!("{k}: "))).unwrap_or_else(|| panic!("no line for {k}"));
-        let described: usize = line.split_once(": ").unwrap().1.split(" of ").next().unwrap().parse().unwrap();
-        assert!(described >= floors[k], "{k}: {described} described, floor {}", floors[k]);
-    }
+    assert_eq!(
+        floors.keys().map(String::as_str).collect::<BTreeSet<_>>(),
+        BTreeSet::from(KINDS),
+        "one floor per kind, no global floor"
+    );
+    assert_eq!(floors, counts(SCHEMAS_0_7));
 }
 
 #[test]
@@ -69,11 +58,6 @@ fn the_committed_list_of_undescribed_properties_of_0_7_is_what_the_generator_wri
     let now = String::from_utf8(run(&["undescribed", SCHEMAS_0_7]).stdout).unwrap();
     assert!(!now.is_empty());
     assert_eq!(committed, now);
-}
-
-#[test]
-fn the_device_floor_is_144_today() {
-    assert_eq!(floors()["device"], 144);
 }
 
 #[test]

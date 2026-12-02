@@ -1,4 +1,4 @@
-# 0027 — A reading certifies the pieces of a control it writes, and cites its page
+# 0027 — A reading reports the pieces of a control it writes, and cites its page
 
 ## Status
 
@@ -6,24 +6,26 @@
 - Candidate since: —
 - Under the trial: —
 
+Amended on 2026-11-30: the owner decided that what is origin stays in the format and what is state belongs to the service. A reading holds no `state`; the ranks, the contradicted reading and the table of three levels are gone, whose computing belongs to the service. A reading reports what its `source` gives, the rule that says when it covers a piece of the entry and the `locator` stay. This change of a `candidate` text puts it back to `draft` ([PROCESS.md](../PROCESS.md), section 2).
+
 ## What it changes
 
-The text and the device schema of 0.7: a reading of a control (section 5.3.6) gains three optional keys, `ways`, `values` and `locator`, and its `state` judges only the pieces the reading writes.
+The text and the device schema of 0.7: a reading of a control (section 5.3.6) gains three optional keys, `ways`, `values` and `locator`, and the reading reports only the pieces it writes.
 
 ## Why
 
-What this brings to the sharing of sounds on devices: each piece of a control that a catalogue certifies (its title, its messages, its range, its named values) says whether it is unchecked, checked on the maker's documentation at a given page, or checked on the device, so whoever shares a sound knows what to trust.
+What this brings to the sharing of sounds on devices: each piece of a control a catalogue holds (its title, its messages, its range, its named values) says which source reports it and where in that source, so whoever shares a sound can read it there.
 
 What is wrong without it:
 
-- **The message and the named values.** A reading of a control carries `state`, `firmware`, `source`, `title` and `range` (section 5.3.6 of [0.7](../0.7.md)). It carries neither the ways, which say the message, nor the named values. A catalogue that has checked that a control answers to CC 74, or that the value 2 is "Square", has no place to say it, nor to keep a second account of either beside the first.
+- **The message and the named values.** A reading of a control carries `firmware`, `source`, `title` and `range` (section 5.3.6 of [0.7](../0.7.md)). It carries neither the ways, which say the message, nor the named values. A catalogue that has read in a source that a control answers to CC 74, or that the value 2 is "Square", has no place to say it, nor to keep a second account of either beside the first.
 - **The page.** A reading names its source by its `id`, and nothing says where in the document the fact stands. "Page 42" can only be written in a note for people, which no program reads. Whoever wants to check the fact searches the whole document.
 
-The need comes from SyntHub, the catalogue service that serves descriptors, whose owner asks for three levels: not checked, checked on the maker's documentation, checked on a device.
+The need comes from SyntHub, the catalogue service that serves descriptors, which says for each piece what its documentation or a device gives.
 
 ## The change
 
-This proposal extends [proposal 0006](0006-a-command-carries-its-readings-each-with-its-state-and-its-firmware.md), as section 5.3.6 of 0.7 states it for a control, and the sources it names (sections 6.6 to 6.8). It depends on no other draft. It changes nothing of a reading of a command.
+This proposal extends [proposal 0006](0006-a-command-carries-its-readings-each-with-its-state-and-its-firmware.md), as section 5.3.6 of 0.7 states it for a control, and the sources it names (sections 6.6 to 6.8). Its one rule on a control with possible meanings comes from [proposal 0025](0025-a-control-carries-its-possible-meanings.md), which section 5.3.9 of 0.7 carries. It changes nothing of a reading of a command.
 
 ### The keys of a reading of a control
 
@@ -43,9 +45,9 @@ The **pieces** of a reading are `title`, `ways`, `range` and `values`.
 
 **What the ways of a reading do not do.** They claim no message: the rule of claims of section 5.3.3 compares them neither with one another nor with the ways of any entry. They change neither the reference scale of the control nor the ways a tool sends by or listens to, which stay those of the entry. An entry with `ways: []` admits a reading that carries ways: the reading gives an account of the message, the entry stays partial, and its reference scale stays its `scale`, else its `range`.
 
-### A reading certifies the pieces it writes
+### A reading reports the pieces it writes
 
-The `state` of a reading judges the pieces the reading writes, and no other piece:
+A reading reports, for its `firmware`, what its `source` gives: the pieces it writes, at the place its `locator` names, and no other piece:
 
 - `title` and `range` each as a whole;
 - `ways` way by way;
@@ -55,9 +57,9 @@ Writing part of a list says nothing of the rest of the list, nor that the list i
 
 **When a reading covers a piece of the entry.** A way or a named value of the entry is covered by a reading only when the reading writes one equal to it key for key, the notes (keys that start with `_`) aside. The order of the keys does not count; the value of each key is the same JSON value, a list element by element in its order. So a way that writes `"value_bits": 7` differs from the same way without `value_bits`. The `title` of a reading covers the `title` of the entry when the two texts are equal, and its `range` covers the range of the control when it equals the reference scale of the entry.
 
-A written piece that differs is another account, which the `state` of the reading judges. The piece of the entry stays unchecked when no reading writes it. A piece that no reading writes is unchecked.
+A written piece that differs is another account of that piece. A piece that no reading writes is reported by none.
 
-An example. The entry has two ways and ten named values; one reading is `valid` and writes one way and three values, two of them equal to those of the entry and one different:
+An example. The entry has two ways and ten named values; one reading writes one way and three values, two of them equal to those of the entry and one different:
 
 ```json
 {
@@ -81,7 +83,6 @@ An example. The entry has two ways and ten named values; one reading is `valid` 
   ],
   "readings": [
     {
-      "state": "valid",
       "firmware": "1.1",
       "source": "bench",
       "ways": [{ "ctrlType": "cc", "ctrlIndex": [70] }],
@@ -99,30 +100,28 @@ On firmware 1.1 a tool reads:
 
 | Piece | What the tool reads |
 |---|---|
-| the CC way of the entry | covered: `valid`, from `bench` |
-| the NRPN way of the entry | unchecked |
-| the values 0 and 1 of the entry | covered: `valid`, from `bench` |
-| the value 2 of the entry, "Pulse" | unchecked |
-| the value 2 of the reading, "Square" | another account: `valid`, from `bench` |
-| the values 3 to 9 of the entry | unchecked |
-| the title and the range of the control | unchecked |
+| the CC way of the entry | covered: reported by `bench` |
+| the NRPN way of the entry | reported by no reading |
+| the values 0 and 1 of the entry | covered: reported by `bench` |
+| the value 2 of the entry, "Pulse" | reported by no reading |
+| the value 2 of the reading, "Square" | another account, reported by `bench` |
+| the values 3 to 9 of the entry | reported by no reading |
+| the title and the range of the control | reported by no reading |
 | whether the two lists are complete | not said |
 
 ### A reading that writes no piece
 
-A reading that writes none of `title`, `ways`, `range` and `values` stays admitted. It judges the control itself on its firmware and certifies no piece: `valid` or `to-confirm` say what the existence of the control is worth; `refuted` says the control is held as contradicted, and the reading is not offered by default, as in proposal 0006.
+A reading that writes none of `title`, `ways`, `range` and `values` stays admitted. It says that its source, or without a `source` the descriptor, reports the control on that firmware, and covers no piece. A reading without `source` is the statement of the descriptor itself, credited by its sources taken together and attributed to none of them.
 
-On a reading that writes pieces, `refuted` contradicts those pieces only.
-
-**Where this departs from proposal 0006.** Proposal 0006 says of a command or a control: "a reading that names none says it as it stands". It has a reading carry only what two accounts can differ on, and keeps the address of the message on the control. For a control, this proposal changes the three: a reading that names no piece says nothing of the pieces of the entry; a reading may write a piece equal to that of the entry, to certify it; and a reading may write ways. Reason: each piece has to say its own level. Under the sentence of 0006, one reading of three keys would certify the title, the message, the range and the values at once, and a page cited for it would cover pieces nobody read there. A reading of a command says what 0006 and section 5.3.4 say, unchanged.
+**Where this departs from proposal 0006.** Proposal 0006 has a reading of a command or of a control carry only what two accounts can differ on, and keeps the address of the message on the control. For a control, this proposal changes three things: a reading that names no piece says nothing of the pieces of the entry; a reading may write a piece equal to that of the entry, to report it; and a reading may write ways. Reason: each piece has to say its own source. A page cited for a reading that named nothing would otherwise cover pieces nobody read there. A reading of a command says what 0006 and section 5.3.4 say, unchanged.
 
 ### What a reader gives
 
-A reader gives the `ways`, the `values` and the `locator` of a reading as written, never merged with those of the entry, and writes them back key for key. For a firmware asked, it chooses the readings by the rule of section 5.3.4. It computes no level.
+A reader gives the `ways`, the `values` and the `locator` of a reading as written, never merged with those of the entry, and writes them back key for key. For a firmware asked, it chooses the readings by the rule of section 5.3.4.
 
-Only the readings whose `firmware` is the text asked say the level of a piece on that firmware: a piece that none of them writes is unchecked there. The readings that section 5.3.4 gives as a fallback, each with its own firmware, certify nothing on the firmware asked. A `refuted` reading is given only when asked for, so a tool that wants to know what is contradicted asks for the `refuted` readings too.
+Only the readings whose `firmware` is the text asked report a piece on that firmware. The readings that section 5.3.4 gives as a fallback, each with its own firmware, report their pieces on their own firmware, not on the one asked.
 
-An example: a range checked on 1.1, and a reading of 1.2 that writes `title` alone.
+An example: a range reported on 1.1, and a reading of 1.2 that writes `title` alone.
 
 ```json
 {
@@ -130,36 +129,21 @@ An example: a range checked on 1.1, and a reading of 1.2 that writes `title` alo
   "title": "Cutoff",
   "ways": [{ "ctrlType": "cc", "ctrlIndex": [74] }],
   "readings": [
-    { "state": "valid", "firmware": "1.1", "source": "bench", "range": [0, 127] },
-    { "state": "valid", "firmware": "1.2", "source": "bench", "title": "Cutoff" }
+    { "firmware": "1.1", "source": "bench", "range": [0, 127] },
+    { "firmware": "1.2", "source": "bench", "title": "Cutoff" }
   ]
 }
 ```
 
-On 1.1 the range reads `valid`. On 1.2 the reader gives the second reading alone: the title reads `valid` and the range reads unchecked. On 1.3 it gives both as a fallback, and neither the title nor the range is checked on 1.3.
+On 1.1 the reader gives the first reading: `bench` reports the range. On 1.2 it gives the second alone: `bench` reports the title, and nothing the range. On 1.3 it gives both as a fallback, and neither reports a piece on 1.3.
 
 ### Several readings of one piece
 
-Several readings of one firmware may write one piece. The format draws from them no rank and no single level: each says its own by its `state`, the `type` of its source and its `locator`, and a tool shows them all.
+Several readings of one firmware may write one piece. The format draws from them no rank: each says its source, and its `locator` when it has one, and a tool shows them all. Two readings of one firmware that contradict each other are two accounts, and the format says neither of them is right: the order they are written in carries no preference and no confidence, and a tool shows each with its source. The format does not mark a reading as contradicted; what a service holds of it, and whether to publish it, stay with that service.
 
-- Two `valid` readings, one from the documentation and one from the device: the piece has both levels.
-- A `valid` reading and a `refuted` one: the piece is contradicted by one and confirmed by the other. A tool that wants to know it asks for the `refuted` readings too.
+A service that says how far a piece was verified computes it from the `type` of the source (section 6.6: `vendor-doc`, `hardware-verified` and the others) and the `locator`. The format writes no such level.
 
-A tool does not offer by default the account of a `refuted` reading. A way or a named value of the entry that such a reading writes stays in the entry, and a tool shows it as contradicted.
-
-### The three levels
-
-The three levels are read from `state` and `sources[].type` (section 6.6), with no new term. A level is read piece by piece and firmware by firmware.
-
-| Level | What is read |
-|---|---|
-| not checked | no reading of the firmware writes the piece, or the reading that writes it is `to-confirm` |
-| checked on the maker's documentation | a reading writes the piece, `state` is `valid`, its source is of `type` `vendor-doc`; its `locator` says where |
-| checked on the device | a reading writes the piece, `state` is `valid`, its source is of `type` `hardware-verified` |
-
-Other readings add no level. A `valid` reading whose source has another `type` (`hardware-observed`, `contributed`, `community-re`, an extension, any other) says that the service holds the piece as confirmed, on evidence of that kind. A `valid` reading without `source` is the statement of the descriptor itself, with no kind of evidence for the piece. A `refuted` reading says that the piece is held as contradicted. A tool shows each as what it says.
-
-**Not checked.** The only reading is `to-confirm`: the way is not checked, and no reading writes the named value.
+**From a collection.** The way is reported by a collection of controls; no reading writes the named value.
 
 ```json
 {
@@ -176,7 +160,6 @@ Other readings add no level. A `valid` reading whose source has another `type` (
         "values": [{ "value": 0, "title": "Low pass" }],
         "readings": [
           {
-            "state": "to-confirm",
             "firmware": "unknown",
             "source": "collection",
             "ways": [{ "ctrlType": "cc", "ctrlIndex": [75] }]
@@ -188,7 +171,7 @@ Other readings add no level. A `valid` reading whose source has another `type` (
 }
 ```
 
-**Checked on the maker's documentation.** The way and the value are read at page 42.
+**From the maker's documentation.** The way and the value are read at page 42.
 
 ```json
 {
@@ -205,7 +188,6 @@ Other readings add no level. A `valid` reading whose source has another `type` (
         "values": [{ "value": 0, "title": "Low pass" }],
         "readings": [
           {
-            "state": "valid",
             "firmware": "1.2",
             "source": "midi-guide",
             "locator": { "page": "42" },
@@ -219,7 +201,7 @@ Other readings add no level. A `valid` reading whose source has another `type` (
 }
 ```
 
-**Checked on the device.** The way was tried on the device; the named value is still unchecked.
+**From a test on the device.** The way was tried on the device; no reading writes the named value.
 
 ```json
 {
@@ -236,7 +218,6 @@ Other readings add no level. A `valid` reading whose source has another `type` (
         "values": [{ "value": 0, "title": "Low pass" }],
         "readings": [
           {
-            "state": "valid",
             "firmware": "1.2",
             "source": "bench",
             "ways": [{ "ctrlType": "cc", "ctrlIndex": [75] }]
@@ -260,7 +241,7 @@ Other readings add no level. A `valid` reading whose source has another `type` (
 - The text names **one** page or **one** section. A range or a list is not written in it. A reader does not parse the text and does not judge this rule.
 - `section` is used only for a document that has no pages. A reader does not judge this rule either.
 - A reading that carries `locator` carries `source`: a place is a place in a document.
-- The `locator` holds for every piece of the reading. Pieces read on different pages (the message on page 42, the values on page 57, a table that runs over two pages) are written as several readings of the same `state`, `firmware` and `source`, each with its page and the pieces read there. A piece that runs over two pages may be written in both.
+- The `locator` holds for every piece of the reading. Pieces read on different pages (the message on page 42, the values on page 57, a table that runs over two pages) are written as several readings of the same `firmware` and `source`, each with its page and the pieces read there. A piece that runs over two pages may be written in both.
 - A source gains no key: the document is the source, the place is on the reading that cites it.
 
 ```json
@@ -273,16 +254,13 @@ Other readings add no level. A `valid` reading whose source has another `type` (
     { "value": 2, "title": "Drone" }
   ],
   "readings": [
-    {
-      "state": "valid", "firmware": "1.2", "source": "midi-guide", "locator": { "page": "42" },
+    { "firmware": "1.2", "source": "midi-guide", "locator": { "page": "42" },
       "ways": [{ "ctrlType": "cc", "ctrlIndex": [80] }]
     },
-    {
-      "state": "valid", "firmware": "1.2", "source": "manual", "locator": { "page": "57" },
+    { "firmware": "1.2", "source": "manual", "locator": { "page": "57" },
       "values": [{ "value": 0, "title": "Gate" }, { "value": 1, "title": "Envelope" }]
     },
-    {
-      "state": "valid", "firmware": "1.2", "source": "manual", "locator": { "page": "58" },
+    { "firmware": "1.2", "source": "manual", "locator": { "page": "58" },
       "values": [{ "value": 1, "title": "Envelope" }, { "value": 2, "title": "Drone" }]
     }
   ]
@@ -293,7 +271,7 @@ Other readings add no level. A `valid` reading whose source has another `type` (
 
 These come from a survey of three instruments of a catalogue (an Elektron Digitakt, an Elektron Octatrack, a Korg microKORG), as the catalogue reported it. Their documents were not read for this draft.
 
-**A fact the source does not give.** A documentation lists control changes and gives no range. No new form is needed: the reading writes no `range`, so it certifies none, and the range reads unchecked. The `range` of a way is optional (section 5.3.3), so the entry writes none either, rather than a `[0, 127]` the documentation does not say. The scale a way without `range` implies by its width stays a rule of the format, not a fact of the source. The format does not tell "nobody checked" from "the source was read and says nothing": see the open points.
+**A fact the source does not give.** A documentation lists control changes and gives no range. No new form is needed: the reading writes no `range`, so no reading reports one. The `range` of a way is optional (section 5.3.3), so the entry writes none either, rather than a `[0, 127]` the documentation does not say. The scale a way without `range` implies by its width stays a rule of the format, not a fact of the source. The format does not tell "nobody checked" from "the source was read and says nothing": see the open points.
 
 **A named value that is received, or transmitted.** A documentation gives, for one control change, the values the device recognises and other values it transmits. No new key is needed on a named value: 0.7 says the direction on a way, with `transmit` and `recognize` (section 5.3.3), and its rule of claims admits two entries on one message when each works on its own side. So the catalogue writes two controls, each with its values and its readings:
 
@@ -380,7 +358,7 @@ The fragment shows what changes in the device schema of 0.7. `control_reading` g
 }
 ```
 
-If [proposal 0025](0025-a-control-carries-its-possible-meanings.md) enters 0.7, a reading of an entry one of whose meanings has `values` carries no `values`: a reader refuses it, as `UnknownField` at the `values` of the reading. Nothing else of this proposal depends on it.
+A reading of an entry one of whose meanings has `values` ([proposal 0025](0025-a-control-carries-its-possible-meanings.md)) carries no `values`: a reader refuses it, as `UnknownField` at the `values` of the reading. Nothing else of this proposal depends on that proposal.
 
 ### What a reader refuses
 
@@ -394,6 +372,7 @@ If [proposal 0025](0025-a-control-carries-its-possible-meanings.md) enters 0.7, 
 | `values` that is empty or no list | `R/values` | `BadValue` | the schema and the reader |
 | a named value of a wrong form (no object, no `value` or no `title`, a wrong type, an unknown key) | where the same fault stands in the `values` of an entry, under `R/values/J` | as there | the schema and the reader |
 | a named value outside the reference scale of the entry | `R/values/J/value` | `BadValue` | the reader alone |
+| `values` in a reading of an entry, when a meaning has `values` (proposal 0025) | `R/values` | `UnknownField` | the schema and the reader |
 | a `locator` that is no object | `R/locator` | `BadValue` | the schema and the reader |
 | a key a `locator` does not define | the key | `UnknownField` | the schema and the reader |
 | a `locator` with neither `page` nor `section`, or with both | `R/locator` | `BadValue` | the schema and the reader |
@@ -410,7 +389,7 @@ The converter writes no reading, as today, and so no `ways`, `values` or `locato
 
 ### Cases
 
-To be written at the acceptance, under `conformance/0.7/read/`.
+Under `conformance/0.7/read/`.
 
 | Case | Content | Verdict |
 |---|---|---|
@@ -421,7 +400,7 @@ To be written at the acceptance, under `conformance/0.7/read/`.
 | `params-entry-reading-sysex-way-accepted` | a `sysex` way in a reading of `params` | admitted |
 | `control-reading-locator-page-accepted` | `locator` with `page`, and a note | admitted |
 | `control-reading-locator-section-accepted` | `locator` with `section` | admitted |
-| `control-reading-without-a-piece-accepted` | `state`, `firmware`, `source`, `locator` | admitted |
+| `control-reading-without-a-piece-accepted` | `firmware`, `source`, `locator` | admitted |
 | `control-reading-ways-empty-refused` | `"ways": []` | `BadValue` at `R/ways` |
 | `control-reading-ways-not-a-list-refused` | `"ways": {}` | `BadValue` at `R/ways` |
 | `control-reading-sysex-way-on-a-control-refused` | `{ "ctrlType": "sysex", "ctrlIndex": [1] }` on `cc_params` | `BadValue` at `R/ways/0/ctrlType` |
@@ -438,6 +417,7 @@ To be written at the acceptance, under `conformance/0.7/read/`.
 | `control-reading-locator-page-empty-refused` | `"page": ""` | `BadValue` at `R/locator/page` |
 | `control-reading-locator-unknown-key-refused` | `page` and `line` | `UnknownField` at `R/locator/line` |
 | `control-reading-locator-without-source-refused` | `locator`, no `source` | `Missing` at `R/source` |
+| `possible-meanings-values-in-a-reading-refused` | `values` in a reading of an entry one of whose meanings has `values` | `UnknownField` at `R/values` |
 | `command-reading-ways-refused` | `ways` on a reading of a command | `UnknownField` at `/commands/0/readings/0/ways` |
 | `command-reading-values-refused` | `values` there | `UnknownField` at `/commands/0/readings/0/values` |
 | `command-reading-locator-refused` | `locator` there | `UnknownField` at `/commands/0/readings/0/locator` |
@@ -456,6 +436,8 @@ The owner decides them at the acceptance.
 - **"The source says nothing".** Whether a reading should say that a source was read and gives no value for a piece, as Wikidata distinguishes a statement of no value from a missing one.
 - **An interval of named values.** A name that holds for several values received.
 - **A file with pages and no printed number.** What `page` holds then.
+- **The pieces of a meaning.** A way or a range written in a meaning ([proposal 0025](0025-a-control-carries-its-possible-meanings.md)) is a piece of no entry: a reading that writes it gives another account, and no reading reports the values of a meaning, a reading of such an entry carrying no `values`.
+- **A way covered only whole.** A way of the entry is covered only by an equal way, its `range` and every other key included: a document that gives the message without its range leaves the message reported by no reading, unless the reading writes a range nobody read there.
 
 ## What a reference does
 
@@ -465,7 +447,7 @@ Read for this draft on 2026-11-29, except where the table says otherwise.
 |---|---|---|
 | Wikidata, [Help:Sources](https://www.wikidata.org/wiki/Help:Sources) | A reference of a statement names where it is stated and, to help verification, the place: "page(s) (P304), column(s) (P3903), chapter (P792), section, verse, paragraph, or clause (P958)". | At the source, the web page. |
 | Wikidata, [Property:P304](https://www.wikidata.org/wiki/Property:P304) | "page(s)", "page number of source referenced for statement", a string. Its format constraint allows a number, a range, a list of numbers and ranges, and words ("cover", "appendix p. B2"). It names "file page" and "file page offset" among its related properties. | At the source, the property page. The two related properties were not read. |
-| Wikidata, ranks | A statement is preferred, normal or deprecated; several statements of one property sit side by side. | Not read again: as proposal 0006 reports it, read at the source on 2026-11-24. |
+| Wikidata, ranks | A statement is preferred, normal or deprecated; several statements of one property sit side by side. | Not read again: as proposal 0006 reports it, read at the source on 2026-11-24. OSD takes no rank from it. |
 | Citation Style Language, [citation schema](https://raw.githubusercontent.com/citation-style-language/schema/master/schemas/input/csl-citation.json) and [specification](https://docs.citationstyles.org/en/stable/specification.html) | A cited item has `locator`, a text, and `label`, one word of a closed list that includes `page` and `section`. `locator` is "A cite-specific pinpointer within the item", which "Must be accompanied in the input data by a label". `page` is another variable, the range of pages an item covers. | At the source, both. |
 | BibTeX, [btxdoc](https://mirrors.ctan.org/biblio/bibtex/base/btxdoc.pdf), version 0.99b | `pages` is a field of the database entry, that is of the work cited: "One or more page numbers or range of numbers, such as 42--111 or 7,41,73--97". It is not a place kept on one citation. | At the source. How LaTeX writes a place on one citation was not read. |
 

@@ -1,6 +1,6 @@
 # KnobKraft Orm adaptation
 
-KnobKraft Orm, by Christof Ruch (https://github.com/christofmuc/KnobKraft-orm, licence AGPL-3.0), is a librarian for synthesizer sounds. It knows a device through an adaptation: a Python module that its host, KnobKraft Orm, loads and runs. Its functions are named in the "Adaptation Programming Guide" and checked by the generic tests of the "Adaptation Testing Guide", both of KnobKraft Orm; they are cited here and not copied. Every text the export writes names KnobKraft Orm, its author and its licence, then the credit of each source of the device.
+KnobKraft Orm, by Christof Ruch (https://github.com/christofmuc/KnobKraft-orm, licence AGPL-3.0), is a librarian for synthesizer sounds. It knows a device through an adaptation: a Python module that its host, KnobKraft Orm, loads and runs. Its functions are named in the "Adaptation Programming Guide" and checked by the generic tests of the "Adaptation Testing Guide", both of KnobKraft Orm; they are cited here and not copied. Every text the export writes names KnobKraft Orm, its author and its licence, then the credit of each source of the device and of each entry of its `midi_of_sources` whose credit line is not already written.
 
 The guides are cited at the revision 9e2522cd44765603162b4afd31419c3597ff85fc of KnobKraft Orm (release 2.10.2 plus 9 commits). The file `adaptations/Adaptation Programming Guide.md` of that revision points to the maintained guide, `docs/programming-guide.md`; the sections below are the headings of that file.
 
@@ -22,7 +22,7 @@ The judgement of the whole expression gives one of three results:
 - not allowed (for example `GPL-2.0-only`, `CC-BY-SA-4.0`, `CC-BY-NC-4.0`): the line `# Licence not allowed under AGPL-3.0: <licence>` under its `# Source:` line, citing the whole expression;
 - not recognised (free text, a malformed expression, an unknown identifier, no licence, or an expression so judged): the line `# Licence not recognised, not checked against AGPL-3.0: <licence>`.
 
-Each such line is also a loss at `/sources/N/license`, with the same words: whoever publishes the completed skeleton checks that licence. A source without a declared licence is published credited until a claim, the project's rule.
+The licence of each line credited from `midi_of_sources` is judged as that of a source. Each such line is also a loss at `/sources/N/license`, or at `/midi_of_sources/N/license` (`N` the index of the entry in `midi_of_sources`), with the same words; an entry not written again, its credit line being already written, adds no warning and no loss: whoever publishes the completed skeleton checks that licence. A source without a declared licence is published credited until a claim, the project's rule.
 
 | Licence | Piece |
 |---|---|
@@ -40,6 +40,10 @@ A skeleton: a Python text of comments (the credit), then the functions whose con
 - `numberOfBanks()`, the count of `programs.banks`;
 - `numberOfPatchesPerBank()`, the size of the banks when all are the same;
 - `createEditBufferRequest(channel)`, the bytes of `programs.dump.request` when the dump is a `request` or an `edit_buffer` made of fixed bytes.
+
+An adaptation holds no control, parameter or command: the losses name each one, at `/cc_params/entries/N`, `/params/entries/N` and `/commands/N`, and every other field of the `cc_params` and `params` blocks (`channel`, `get_frame`, `set_frame`, `value_type`, each `_` key) at `/cc_params/<field>` or `/params/<field>`.
+
+An adaptation holds no reading of a control: the losses name the `readings` of each control and parameter that has some, at `/cc_params/entries/N/readings` and `/params/entries/N/readings`, with their source, title, ways, range, values and locator.
 
 The export writes no value the descriptor does not give. Each other function is not written and is named lost, by its name, with its reason: it is left to write by hand. A device without `sources` is not exported (`NoSources`), nor one without `sound_transfers` (`NoSoundTransfers`).
 

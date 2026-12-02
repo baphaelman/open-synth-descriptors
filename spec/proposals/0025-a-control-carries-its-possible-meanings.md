@@ -6,6 +6,8 @@
 - Candidate since: —
 - Under the trial: —
 
+Amended on 2026-11-30: a reading and the role of a meaning hold no state of confirmation (the owner: origin stays in the format, state belongs to the service), so no text or example here writes one. The meanings stay to be confirmed, from the sole fact that they stand in the list.
+
 ## What it changes
 
 The text and the schemas of 0.7: an entry of `cc_params` gains an optional key, `possible_meanings`, the list of what its message may mean when no source says what separates the meanings. Each meaning says its own (a) `polarity` and `range` and (b) `ways` when they differ. The conversion from 0.4 or 0.5 to 0.7 gathers into one such control the controls that claim one message with nothing to separate them. The text of 0.7 gives it in its section 5.3.9.
@@ -49,14 +51,14 @@ Every meaning of the list is to be confirmed, from the sole fact that it stands 
 
 A meaning carries no `source` key. The sources of the descriptor carry the credit, and the format attributes no meaning to one of them, but through the key of draft 0022 on the role of the meaning, below.
 
-**With [draft 0022, the origin and state of a role](0022-a-role-says-where-it-comes-from-and-whether-it-is-confirmed.md), if it is accepted.** The `role` of a meaning is then the role of a control of that draft: it takes `origin`, `state` and `source`, judged as that draft judges them, given as written and written back. A `source` there credits the role to a source. None of the three keys confirms the meaning: whatever the `state` of its role, `valid` included, the meaning stays to be confirmed. A role that is `refuted` is not offered as a role, as that draft says, and the meaning is still given and shown by its `title`; what a refuted meaning is stays open. Without that draft, the three keys in the role of a meaning are `UnknownField`.
+**With [draft 0022, the origin of a role](0022-a-role-says-where-it-comes-from-and-whether-it-is-confirmed.md), if it is accepted.** The `role` of a meaning is then the role of a control of that draft: it takes `origin` and `source`, judged as that draft judges them, given as written and written back. A `source` there credits the role to a source. Neither key confirms the meaning: whatever its role says, the meaning stays to be confirmed. Without that draft, the two keys in the role of a meaning are `UnknownField`.
 
 ### One fact in one place
 
 | Field | On an entry that carries `possible_meanings` |
 |---|---|
 | `title`, `role` | not written: each meaning has its own |
-| `title` of a reading | not written: a reading keeps `state`, `firmware`, `source` and `range` |
+| `title` of a reading | not written: a reading keeps `firmware`, `source` and `range` |
 | `values` | the named values common to all the meanings; none when they differ |
 | `polarity` | on the entry when it holds for all the meanings; when it differs, in the meanings, and the entry has none |
 | `range` | on the ways of the entry when it holds for all the meanings; when it differs, in the meanings, the ways of the entry having none; a meaning with ways of its own writes its range on them |
@@ -239,7 +241,7 @@ Each row is a descriptor of 0.7 that names `"role_vocabulary": "1"`, has no `mid
 | a role on one meaning | `"possible_meanings": [{ "title": "Cutoff", "role": { F } }, B]` | admitted |
 | common values | `P`, `"values": [{ "value": 0, "title": "Off" }]` | admitted |
 | values in one meaning | `"possible_meanings": [{ "title": "Wave", "values": [{ "value": 0, "title": "Saw" }] }, B]` | admitted |
-| a reading without title | `P`, `"readings": [{ "state": "valid", "firmware": "1.0" }]` | admitted |
+| a reading without title | `P`, `"readings": [{ "firmware": "1.0" }]` | admitted |
 | no way | `P`, `"ways": []` | admitted, warned as any entry with no way |
 | one meaning | `"possible_meanings": [A]` | `BadValue` at `E/possible_meanings` |
 | a string | `"possible_meanings": "Filter release"` | `BadValue` at `E/possible_meanings` |
@@ -254,7 +256,7 @@ Each row is a descriptor of 0.7 that names `"role_vocabulary": "1"`, has no `mid
 | a value outside the scale | `"possible_meanings": [{ "title": "Wave", "values": [{ "value": 200, "title": "Saw" }] }, B]` | `BadValue` at `E/possible_meanings/0/values/0/value` |
 | a title on the entry | `P`, `"title": "Release"` | `UnknownField` at `E/title` |
 | a role on the entry | `P`, `"role": { F }` | `UnknownField` at `E/role` |
-| a title in a reading | `P`, `"readings": [{ "state": "valid", "firmware": "1.0", "title": "Release" }]` | `UnknownField` at `E/readings/0/title` |
+| a title in a reading | `P`, `"readings": [{ "firmware": "1.0", "title": "Release" }]` | `UnknownField` at `E/readings/0/title` |
 | values in both places | `"values": []`, `"possible_meanings": [{ "title": "Wave", "values": [] }, B]` | `UnknownField` at `E/values` |
 | the key on `params`, an entry otherwise valid | `P` | `UnknownField` at `/params/entries/0/possible_meanings` |
 | a descriptor of 0.6 | `P` | `UnknownField` at `E/possible_meanings` |

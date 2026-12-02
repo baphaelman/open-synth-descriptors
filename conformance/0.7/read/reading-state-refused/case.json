@@ -1,0 +1,9 @@
+{
+  "_about": "A reading of 0.7 has no `state`: one written is refused as UnknownField at the key, whatever its value.",
+  "read": "device",
+  "schema_pointer": "/commands/0/readings/0",
+  "fault": {
+    "kind": "UnknownField",
+    "pointer": "/commands/0/readings/0/state"
+  }
+}

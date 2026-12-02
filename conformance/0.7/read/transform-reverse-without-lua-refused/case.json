@@ -1,0 +1,9 @@
+{
+  "_about": "A `transform_reverse` requires `lua`: a descriptor that does not declare it is refused at `capabilities`, the derived list being [lua].",
+  "read": "device",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/capabilities"
+  },
+  "schema_accepts": true
+}

@@ -1,0 +1,37 @@
+{
+  "_about": "A 0.6 descriptor whose only Lua field is `transform_reverse` of a `params` entry: the field and `capabilities` [lua] stay.",
+  "convert": "device",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "T",
+      "osc_prefix": "/t"
+    },
+    "capabilities": [
+      "lua"
+    ],
+    "params": {
+      "get_frame": [
+        240,
+        247
+      ],
+      "set_frame": [
+        240,
+        247
+      ],
+      "value_type": "u7",
+      "entries": [
+        {
+          "osc": "/b",
+          "ways": [
+            {
+              "ctrlType": "sysex",
+              "id": 3
+            }
+          ],
+          "transform_reverse": "x"
+        }
+      ]
+    }
+  }
+}

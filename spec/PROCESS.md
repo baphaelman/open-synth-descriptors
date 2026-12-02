@@ -22,7 +22,7 @@ A proposal goes `draft` to `candidate` to `accepted`. From `draft` or `candidate
 
 ## 3 The delay
 
-A `candidate` stays one at least **14 days**, counted from the day it enters `candidate`, before any acceptance. The day of entry is written in its `Status` section.
+A `candidate` stays one at least **14 days**, counted from the day it enters `candidate`, before any acceptance. The day of entry is written in its `Status` section. The owner waived this delay for the proposals of 0.7 (2026-12-02). The rule stays for the versions that follow, and the acceptance stays the owner's: only the delay is waived.
 
 ## 4 The condition of a reader
 

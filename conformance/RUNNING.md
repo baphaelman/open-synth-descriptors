@@ -19,7 +19,7 @@ The object holds, by the names `case.json` uses, each key the case expects:
   they are ignored.
 - A fault is `{kind, pointer}` and, for a resolve case, `file` too.
 - `warnings`, which a reading case may state, is the ordered list of `{kind, pointer}` of what the
-  reader reports without refusing: `PartialControl` (an entry that reaches no message),
+  reader reports without refusing: `PartialControl` (an entry that gives no message fully known),
   `UnknownProvider` (a `provider` the table of providers does not hold), `UncreditedSource`
   (an entry of a note of sources that is not carried as credit) and `UnconfirmedPlace` (a place of
   a sound transfer whose control that transfer places at places that differ, at the `control` of

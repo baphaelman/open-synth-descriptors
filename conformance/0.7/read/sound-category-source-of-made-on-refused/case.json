@@ -1,0 +1,9 @@
+{
+  "_about": "A source of `made_on` is no source of the sound: a `category_source` that names it is refused.",
+  "read": "sound",
+  "schema_accepts": true,
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/category_source"
+  }
+}

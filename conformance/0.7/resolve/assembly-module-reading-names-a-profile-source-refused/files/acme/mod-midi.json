@@ -25,7 +25,6 @@
       "osc": "/dump",
       "readings": [
         {
-          "state": "valid",
           "firmware": "1",
           "source": "p"
         }

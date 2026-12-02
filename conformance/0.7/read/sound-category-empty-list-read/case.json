@@ -1,0 +1,22 @@
+{
+  "_about": "An empty `category` is read and written back: it says no category.",
+  "read": "sound",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/sound.schema.json",
+    "name": "Warm pad",
+    "kind": "sound",
+    "device": {
+      "descriptor": "korg/minilogue",
+      "vendor": "KORG",
+      "model": "minilogue"
+    },
+    "content": {
+      "settings": {
+        "/amp/attack": [
+          90
+        ]
+      }
+    },
+    "category": []
+  }
+}

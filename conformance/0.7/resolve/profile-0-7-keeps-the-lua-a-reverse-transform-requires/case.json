@@ -1,0 +1,39 @@
+{
+  "_about": "A 0.6 device whose only Lua field is a transform_reverse takes a 0.7 profile: converted to 0.7, it keeps that field, and the lua it declared stays.",
+  "resolve": "acme/synth",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "Synth",
+      "osc_prefix": "/synth"
+    },
+    "capabilities": [
+      "lua"
+    ],
+    "identity": {
+      "ports": [
+        {
+          "operator": "equals",
+          "value": "Synth"
+        }
+      ],
+      "profile": "acme"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/x",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                1
+              ]
+            }
+          ],
+          "transform_reverse": "x // 2"
+        }
+      ]
+    }
+  }
+}

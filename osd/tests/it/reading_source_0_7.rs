@@ -124,7 +124,7 @@ fn the_rule_of_the_sources_of_a_profile_says_it_speaks_of_those_added_and_keeps_
 
 #[test]
 fn a_resolution_keeps_in_the_set_an_entry_marked_profile_that_a_target_writes_itself() {
-    let reading = json!([{"state": "valid", "firmware": "1", "source": "written"}]);
+    let reading = json!([{"firmware": "1", "source": "written"}]);
     for list in ["sources", "midi_of_sources"] {
         let mut credit = json!({});
         credit[list] = json!([{"type": "vendor-doc", "id": "written", "profile": "acme"}]);
@@ -141,7 +141,7 @@ fn a_resolution_keeps_in_the_set_an_entry_marked_profile_that_a_target_writes_it
 
 #[test]
 fn a_resolution_refuses_in_the_end_of_a_chain_a_reading_that_names_a_source_it_does_not_write_even_discarded() {
-    let reading = json!([{"state": "valid", "firmware": "1", "source": "only-a"}]);
+    let reading = json!([{"firmware": "1", "source": "only-a"}]);
     let way = json!([{"ctrlType": "cc", "ctrlIndex": [74]}]);
     let command = json!({"commands": [{"osc": "/dump", "readings": reading}]});
     let control = json!({"cc_params": {"entries": [{"osc": "/cutoff", "readings": reading, "ways": way}]}});
@@ -203,7 +203,7 @@ fn the_version_of_the_suite_that_holds_these_cases_is_at_least_1_21() {
 
 /// A reading of `source`.
 fn reading_of(source: &str) -> Value {
-    json!({"state": "valid", "firmware": "1", "source": source})
+    json!({"firmware": "1", "source": source})
 }
 
 /// The kinds of reading, by the list that holds the entry of the reading.

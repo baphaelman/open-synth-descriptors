@@ -57,7 +57,7 @@ A control with no way (its message is to be completed) is written as a row with 
 
 The date of the import the caller passes in its source (`imported_at`) is kept as the note `_imported_at` of the source added, its value unchanged, 0.7 having no field for it: a `_imported_at` the source already holds stays, and the date goes under `_imported_at_2` (then `_imported_at_3`, then the next number not taken). It is no loss, no date is invented, and the other keys of the source are kept.
 
-The credit of the sources has no column in the format: the repository carries one licence for all its files (its `LICENSE`), and no file or column per device. The exporter lists `/sources` in its losses, once, whatever the number of sources, and writes no cell for it; `osd export midi-csv` prints on the error output the credit to carry with the file: for each source its author or url, its licence and its attribution. A device without sources is refused.
+The credit of the sources and of `midi_of_sources` has no column in the format: the repository carries one licence for all its files (its `LICENSE`), and no file or column per device. The exporter lists `/sources` in its losses, once, whatever the number of sources, and `/midi_of_sources` when the device holds it, and writes no cell for either; `osd export midi-csv` prints on the error output the credit to carry with the file: for each source its author or url, its licence and its attribution, then the same for each entry of `midi_of_sources` whose credit line is not already written. A device without sources is refused.
 
 A control with possible meanings (0.7) is written from its own fields, its name its `osc` address, its `values` those of the control: never from the title of a meaning, nor from their union, with none of their roles, values, ranges, polarities or ways. The losses name its `possible_meanings`, at `/cc_params/entries/N/possible_meanings`.
 
@@ -86,7 +86,7 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/subscriptions` | lost | the CSV carries controls only |
 | `/custom_commands` | lost | the CSV carries controls only |
 | `/sources` | lost | no field for the credit and the licence |
-| `/midi_of_sources` | lost | the CSV carries controls only |
+| `/midi_of_sources` | lost | no field for the credit and the licence: the credit to carry holds it |
 | `/_coverage` | lost | the CSV carries controls only |
 | `/_*` | lost | no field for a note |
 | `/commands` | lost | the CSV carries controls only |
@@ -94,8 +94,9 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/device/name` | conditional | written in the `device` column of each row: lost from a file without a row an import takes |
 | `/device/vendor` | conditional | written in the `manufacturer` column of each row: lost from a file without a row an import takes |
 | `/device/osc_prefix` | conditional | no column: carried when it is the prefix the import builds from the name of the device |
-| `/device/device_id` | lost | the CSV has no column for it |
+| `/device/sysex_product_id` | lost | the CSV has no column for it |
 | `/device/rate_limit_hz` | lost | the CSV has no column for it |
+| `/device/revision` | lost | the CSV has no column for it |
 | `/device/kind` | lost | the CSV has no column for it |
 | `/device/stands_for` | lost | the CSV has no column for it |
 | `/device/fidelity` | lost | the CSV has no column for it |
@@ -125,6 +126,7 @@ What a device of 0.7 keeps through an export then an import. `carried`: it comes
 | `/cc_params/entries/N/section` | carried | `section` |
 | `/cc_params/entries/N/expects` | lost | the CSV has no column for it |
 | `/cc_params/entries/N/transform` | lost | the CSV holds no script |
+| `/cc_params/entries/N/transform_reverse` | lost | the CSV holds no script |
 | `/cc_params/entries/N/role` | lost | the CSV has no column for it |
 | `/cc_params/entries/N/ways` | conditional | the first CC way and the first NRPN way; an empty list comes back empty |
 | `/cc_params/entries/N/readings` | lost | the CSV has no column for it |

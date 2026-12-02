@@ -1,0 +1,31 @@
+{
+  "_about": "A 0.7 sound lists several categories, in `category`, and names no source of them: each is given by the descriptor.",
+  "read": "sound",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/sound.schema.json",
+    "name": "Warm pad",
+    "kind": "sound",
+    "device": {
+      "descriptor": "korg/minilogue",
+      "vendor": "KORG",
+      "model": "minilogue"
+    },
+    "content": {
+      "settings": {
+        "/amp/attack": [
+          90
+        ]
+      }
+    },
+    "category": [
+      "Ensemble",
+      "Strings"
+    ],
+    "sources": [
+      {
+        "type": "vendor-doc",
+        "id": "manual"
+      }
+    ]
+  }
+}

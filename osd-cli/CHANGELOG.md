@@ -4,6 +4,10 @@ The changes of the `osd` command. The changes of the reader it is built on are i
 
 ## Unreleased
 
+- The warning of a partial control (`PartialControl`) says `the control gives no message fully known: it is to be completed` (it said the control gives no message): a message not fully known, as an NRPN given by one number, is not whole (`spec/0.7.md`).
+
+- `osd import --license` given no value answers that it needs an SPDX licence expression, `public-domain`, `NOASSERTION` or `NONE`; the usage form `--license <spdx>` and the exit code do not change.
+
 - `osd import --license` accepts a licence id that starts in lowercase or with a digit (`curl`, `mit`) and writes it as given; `cc by` and `None` are still refused.
 
 - `validate`, `convert`, `resolve`, `import` and `export` print on the error output, for each place of a sound transfer whose control that transfer places at places that differ, `<file or id asked>: warning at "<pointer>": the sound transfer places this control at places that differ: to be confirmed`; the standard output and the exit codes do not change. `osd conformance` writes it as `UnconfirmedPlace`.
@@ -12,7 +16,7 @@ The changes of the `osd` command. The changes of the reader it is built on are i
 
 - `osd import` of a source the 0.7 reader refuses (a `--license` that is not well formed, or with `--into` a fault of the source added) writes no descriptor, prints the place `source/<field>` and the rule on the error output and exits 2.
 
-- A control or a `params` entry with no message is no longer refused (see `osd/CHANGELOG.md`). `validate`, `convert`, `resolve`, `import` and `export` print on the error output, for each, `<file or id asked>: warning at "<pointer>": the control gives no message: it is to be completed`; the standard output and the exit codes do not change. `export midi-csv` writes its row with no CC nor NRPN and `export oscquery` its node, each naming in the losses what it cannot carry. `osd conformance` writes `warnings` for a reading case that states it.
+- A control or a `params` entry with no message is no longer refused (see `osd/CHANGELOG.md`). `validate`, `convert`, `resolve`, `import` and `export` print on the error output, for each, `<file or id asked>: warning at "<pointer>": the control gives no message fully known: it is to be completed`; the standard output and the exit codes do not change. `export midi-csv` writes its row with no CC nor NRPN and `export oscquery` its node, each naming in the losses what it cannot carry. `osd conformance` writes `warnings` for a reading case that states it.
 
 - `osd import --into` converts a base before 0.7 to 0.7; a base that does not convert is exit 1, its fault printed under the name of the `--into` file, and no descriptor is written.
 

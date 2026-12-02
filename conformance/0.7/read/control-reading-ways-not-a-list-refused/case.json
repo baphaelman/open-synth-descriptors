@@ -1,0 +1,8 @@
+{
+  "_about": "`ways` of a reading is a list.",
+  "read": "device",
+  "fault": {
+    "kind": "BadValue",
+    "pointer": "/cc_params/entries/0/readings/0/ways"
+  }
+}

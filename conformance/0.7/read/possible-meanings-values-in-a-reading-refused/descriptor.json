@@ -1,0 +1,56 @@
+{
+  "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+  "device": {
+    "name": "T",
+    "osc_prefix": "/t"
+  },
+  "sources": [
+    {
+      "id": "bench",
+      "type": "hardware-verified",
+      "title": "Tests on a unit",
+      "license": "CC0-1.0"
+    }
+  ],
+  "cc_params": {
+    "entries": [
+      {
+        "osc": "/cc/100",
+        "ways": [
+          {
+            "ctrlType": "cc",
+            "ctrlIndex": [
+              100
+            ]
+          }
+        ],
+        "possible_meanings": [
+          {
+            "title": "Filter release",
+            "values": [
+              {
+                "value": 1,
+                "title": "Short"
+              }
+            ]
+          },
+          {
+            "title": "Amplifier attack"
+          }
+        ],
+        "readings": [
+          {
+            "firmware": "1.2",
+            "source": "bench",
+            "values": [
+              {
+                "value": 1,
+                "title": "Short"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

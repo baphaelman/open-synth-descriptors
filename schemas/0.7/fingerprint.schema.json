@@ -22,6 +22,7 @@
   "allOf": [{ "$ref": "device.schema.json#/$defs/stack_of_its_platform" }],
   "properties": {
     "$schema": {
+      "description": "The address of the 0.7 schema of the kind fingerprint that the descriptor names, https://w3id.org/osd/0.7/fingerprint.schema.json (5.4).",
       "const": "https://w3id.org/osd/0.7/fingerprint.schema.json"
     },
     "sources": {
@@ -69,12 +70,14 @@
       },
       "properties": {
         "inputs": {
+          "description": "The port names of the device, for its inputs (5.3.7).",
           "type": "array",
           "items": {
             "type": "string"
           }
         },
         "outputs": {
+          "description": "The port names of the device, for its outputs (5.3.7).",
           "type": "array",
           "items": {
             "type": "string"
@@ -84,6 +87,7 @@
       "description": "The device's MIDI port names, lower case, words only."
     },
     "usb": {
+      "description": "The USB identity of the device (5.2).",
       "$ref": "device.schema.json#/$defs/usb_id"
     },
     "identity_reply": {
@@ -106,6 +110,7 @@
         },
         "properties": {
           "request": {
+            "description": "A read-only request of the maker that was sent to the device, in hex, as F0 … F7 (5.3.13).",
             "type": "string"
           },
           "reply": {
@@ -120,6 +125,7 @@
       "description": "Read-only maker requests sent (those a device descriptor names) and what came back."
     },
     "sends": {
+      "description": "What the device sent by itself, unasked, while it was observed (5.3.13).",
       "$ref": "device.schema.json#/$defs/sends"
     },
     "controls": {
@@ -135,36 +141,43 @@
         },
         "properties": {
           "cc": {
+            "description": "The CC number of the control (one message kind per control, 21.3).",
             "type": "integer",
             "minimum": 0,
             "maximum": 127
           },
           "cc_lsb": {
+            "description": "The CC number of the least significant byte, which makes the control a 14-bit CC (21.3).",
             "type": "integer",
             "minimum": 0,
             "maximum": 127
           },
           "nrpn_msb": {
+            "description": "The parameter MSB of the NRPN that carries the control (22.2).",
             "type": "integer",
             "minimum": 0,
             "maximum": 127
           },
           "nrpn_lsb": {
+            "description": "The parameter LSB of the NRPN that carries the control (22.2).",
             "type": "integer",
             "minimum": 0,
             "maximum": 127
           },
           "rpn_msb": {
+            "description": "The parameter MSB of the RPN that carries the control (22.2).",
             "type": "integer",
             "minimum": 0,
             "maximum": 127
           },
           "rpn_lsb": {
+            "description": "The parameter LSB of the RPN that carries the control (22.2).",
             "type": "integer",
             "minimum": 0,
             "maximum": 127
           },
           "channel": {
+            "description": "The MIDI channel of the control, 0 to 15, one Group (22.1, 22.5).",
             "type": "integer",
             "minimum": 0,
             "maximum": 15
@@ -205,13 +218,16 @@
           "description": "The OSD device descriptor it is (maker/file)."
         },
         "firmware": {
+          "description": "The firmware the device runs; a device of a fingerprint always names it (21.4).",
           "type": "string"
         },
         "vendor": {
+          "description": "The vendor of a device the person declares, beside its model (21.4).",
           "type": "string",
           "maxLength": 60
         },
         "model": {
+          "description": "The model of a device the person declares, beside its vendor (21.4).",
           "type": "string",
           "maxLength": 60
         }
@@ -242,9 +258,9 @@
         }
       },
       "properties": {
-        "name": { "type": "string" },
-        "version": { "type": "string" },
-        "kind": { "$ref": "firmware.schema.json#/properties/kind" }
+        "name": { "description": "The name of the program, as its card writes it (21.4).", "type": "string" },
+        "version": { "description": "The version of the program, as its card writes it (21.4).", "type": "string" },
+        "kind": { "description": "The kind of the program, in the words of the kind of a firmware; firmware when absent (21.4).", "$ref": "firmware.schema.json#/properties/kind" }
       },
       "description": "A firmware or an application the fingerprint was taken on, in the words of its card (name, version, kind), whatever device it runs on."
     },
@@ -266,9 +282,11 @@
         },
         "properties": {
           "control": {
+            "description": "The control the name belongs to, written with the words of a control of a fingerprint (21.3).",
             "$ref": "#/properties/controls/items"
           },
           "name": {
+            "description": "The name the person gave to the control, at most 60 characters (5.3.13).",
             "type": "string",
             "maxLength": 60
           }

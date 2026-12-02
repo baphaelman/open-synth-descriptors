@@ -163,7 +163,7 @@ fn on_the_scale(value: i64) -> [(Value, &'static str); 3] {
     [
         (json!({"default": value}), "default"),
         (json!({"values": [{"value": value, "title": "x"}]}), "values/0/value"),
-        (json!({"readings": [{"state": "valid", "firmware": "unknown", "range": [value, value]}]}), "readings/0/range"),
+        (json!({"readings": [{"firmware": "unknown", "range": [value, value]}]}), "readings/0/range"),
     ]
 }
 

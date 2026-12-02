@@ -3,9 +3,9 @@
 //! `readCCLabelsFromFile`). The Deluge reads a definition and writes none back: there is no
 //! importer. The fate of each tag and attribute is in docs/deluge.md.
 
-use crate::credit::source_text;
+use crate::losses::typed;
 use crate::xml::escape;
-use crate::{lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
+use crate::{credit_to_carry, lose_what_no_export_carries, Contract, Fault, FaultKind, Loss, Translated};
 use osd::{Descriptor, Device, Resolved, Source};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -30,6 +30,9 @@ fn segment(key: &str) -> String {
     key.replace('~', "~0").replace('/', "~1")
 }
 
+/// Why the credit, of `sources` and of `midi_of_sources`, is lost as a field.
+const NO_CREDIT_FIELD: &str = "the device definition has no field for a credit or a licence: it goes in a comment of the file";
+
 /// A text safe inside an XML comment: no `--`, and a space after a final `-`.
 fn comment_safe(text: &str) -> String {
     let mut out = text.to_string();
@@ -53,12 +56,12 @@ fn import(_: &str, _: &Source) -> Result<Translated<Device>, Fault> {
 
 fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     let d = &resolved.device;
-    let sources = d.sources.as_deref().unwrap_or_default();
-    if sources.is_empty() {
+    if d.sources.as_ref().is_none_or(|s| s.is_empty()) {
         return Err(Fault { kind: FaultKind::NoSources, place: "/sources".into(), rule: "a device without sources is not written: its credit and licence cannot be".into() });
     }
     let descriptor = Descriptor::Device(Box::new(d.clone()));
-    let doc: Value = serde_json::from_str(&osd::write(&descriptor)).expect("a descriptor is JSON");
+    // The form of 0.7, ways included, also for a device the chain of `osd` refuses.
+    let doc: Value = typed(d);
     let role_paths: Vec<(String, String)> = osd::roles(&descriptor).into_iter().map(|r| (r.pointer, r.param_path)).collect();
     let mut losses = Vec::new();
 
@@ -69,10 +72,11 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     }
     if let Some(top) = doc.as_object() {
         for key in top.keys().filter(|k| !["$schema", "device", "role_vocabulary", "cc_params", "params", "sources", "_sources"].contains(&k.as_str())) {
-            loss(&mut losses, format!("/{}", segment(key)), "the device definition holds CC labels only: nothing of this");
+            let reason = if key == "midi_of_sources" { NO_CREDIT_FIELD } else { "the device definition holds CC labels only: nothing of this" };
+            loss(&mut losses, format!("/{}", segment(key)), reason);
         }
     }
-    loss(&mut losses, "/sources", "the device definition has no field for a credit or a licence: it goes in a comment of the file");
+    loss(&mut losses, "/sources", NO_CREDIT_FIELD);
 
     let mut labels: BTreeMap<i64, String> = BTreeMap::new();
     if let Some(b) = doc.get("cc_params").and_then(Value::as_object) {
@@ -142,8 +146,8 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     }
 
     let mut text = String::from("<?xml version=\"1.0\"?>\n");
-    for s in sources {
-        text.push_str(&format!("<!-- {} -->\n", comment_safe(&source_text(s))));
+    for line in credit_to_carry(resolved, &losses) {
+        text.push_str(&format!("<!-- {} -->\n", comment_safe(&line)));
     }
     text.push_str("<midiDevice>\n\t<ccLabels\n");
     for (cc, name) in &labels {

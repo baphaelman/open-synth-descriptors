@@ -1,0 +1,28 @@
+{
+  "_about": "A 0.6 file on a 0.7 target: `revision` is an identity key in 0.7 as in 0.6, five keys (`name`, `vendor`, `revision`, `osc_prefix`, `kind`); the file keeps its own, the resolved device holds it.",
+  "resolve": "acme/a",
+  "result": {
+    "$schema": "https://w3id.org/osd/0.7/device.schema.json",
+    "device": {
+      "name": "Synth",
+      "osc_prefix": "/synth",
+      "revision": "2"
+    },
+    "cc_params": {
+      "entries": [
+        {
+          "osc": "/x",
+          "ways": [
+            {
+              "ctrlType": "cc",
+              "ctrlIndex": [
+                1
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "midi_of": "acme/b"
+  }
+}

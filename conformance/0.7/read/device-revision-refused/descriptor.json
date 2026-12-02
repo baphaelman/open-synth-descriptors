@@ -1,4 +1,0 @@
-{
-  "$schema": "https://w3id.org/osd/0.7/device.schema.json",
-  "device": { "name": "S", "osc_prefix": "/s", "revision": "2" }
-}

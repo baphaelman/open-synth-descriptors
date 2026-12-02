@@ -1,0 +1,4 @@
+{
+  "device": {"name": "Synth", "osc_prefix": "/synth"},
+  "midi_in": {"note_on": "/note/on {note} {velocity} {channel}", "cc": "/cc/{num} {value} {channel}"}
+}

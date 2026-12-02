@@ -154,15 +154,17 @@ fn the_source_types_and_the_licence_of_a_base_of_0_4_are_translated_as_the_chain
 }
 
 #[test]
-fn the_fields_0_7_moves_or_removes_leave_the_base_without_a_loss() {
+fn the_fields_0_7_moves_or_removes_leave_the_base_without_a_loss_and_the_fields_it_keeps_stay() {
     let out = joined(&base_0_6(), &controllers(), Format::MidiCsv);
     let doc = json_of(&out.value);
     assert!(doc["identity"].get("manufacturerId").is_some(), "{doc}");
-    assert!(doc["device"].get("manufacturer_id").is_none() && doc["device"].get("revision").is_none(), "{doc}");
+    assert!(doc["device"].get("manufacturer_id").is_none(), "{doc}");
+    assert_eq!(doc["device"]["revision"], "B", "{doc}");
     assert!(doc["sysex"].get("footer").is_none(), "{doc}");
     assert_eq!(doc["cc_params"]["entries"][0]["title"], "Cutoff");
     assert!(doc["cc_params"]["entries"][0].get("_name").is_none(), "{doc}");
-    assert!(doc["cc_params"]["entries"][0].get("transform_reverse").is_none(), "{doc}");
+    assert_eq!(doc["cc_params"]["entries"][0]["transform_reverse"], "return value", "{doc}");
+    assert_eq!(doc["capabilities"], json!(["lua"]), "{doc}");
     assert!(out.lost.is_empty(), "{:?}", out.lost);
 }
 

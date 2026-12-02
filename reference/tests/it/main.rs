@@ -3,6 +3,8 @@
 
 mod build;
 mod count;
+mod definitions;
+mod descriptions;
 mod guards;
 mod package;
 mod properties;

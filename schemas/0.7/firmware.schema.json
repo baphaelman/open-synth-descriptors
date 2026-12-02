@@ -23,11 +23,13 @@
     ],
     "properties": {
       "install": {
+        "description": "The install of the firmware, here tested for the method builder (17).",
         "required": [
           "method"
         ],
         "properties": {
           "method": {
+            "description": "The install method builder, which requires a builder (17).",
             "const": "builder"
           }
         }
@@ -41,6 +43,7 @@
   },
   "properties": {
     "$schema": {
+      "description": "The address of the 0.7 schema of the kind firmware that the descriptor names, https://w3id.org/osd/0.7/firmware.schema.json (5.4).",
       "const": "https://w3id.org/osd/0.7/firmware.schema.json"
     },
     "sources": {
@@ -51,9 +54,11 @@
       "description": "Where the data comes from, with its credit, licence and the firmware it documents."
     },
     "name": {
+      "description": "The name of the firmware (5.3.14).",
       "type": "string"
     },
     "version": {
+      "description": "The version of the firmware; free text, only displayed (14).",
       "type": "string"
     },
     "kind": {
@@ -82,9 +87,11 @@
                 "description": "The OSD device descriptor it is for (maker/file, e.g. korg/minilogue)."
               },
               "vendor": {
+                "description": "The vendor of the device of the target (14).",
                 "type": "string"
               },
               "model": {
+                "description": "The model of the device of the target (14).",
                 "type": "string"
               }
             },
@@ -128,12 +135,15 @@
             "type": "object",
             "properties": {
               "name": {
+                "description": "The name of the firmware the target was forked or built from; the lineage only (14).",
                 "type": "string"
               },
               "version": {
+                "description": "The version, one text, of the firmware the target was forked or built from; the lineage only, it says nothing of what the target runs on (14).",
                 "type": "string"
               },
               "url": {
+                "description": "The address of the firmware the target was forked or built from; the lineage only (14).",
                 "type": "string",
                 "format": "uri"
               }
@@ -150,6 +160,7 @@
             "description": "The lineage: the firmware the target is forked or built from, one version. It says nothing of what the target runs on."
           },
           "runs_on": {
+            "description": "The base system and the versions the target runs on, a constraint distinct from its lineage (14).",
             "$ref": "#/$defs/runs_on"
           }
         },
@@ -171,14 +182,17 @@
       "description": "Released by the device's maker."
     },
     "author": {
+      "description": "The authors of the firmware, at least one (5.2).",
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
           "name": {
+            "description": "The name of an author (5.2).",
             "type": "string"
           },
           "url": {
+            "description": "The address of an author (5.2).",
             "type": "string",
             "format": "uri"
           }
@@ -197,10 +211,12 @@
       "minItems": 1
     },
     "repository": {
+      "description": "The address of the repository of the firmware (5.2).",
       "type": "string",
       "format": "uri"
     },
     "homepage": {
+      "description": "The address of the web page where the firmware lives (5.3.14).",
       "type": "string",
       "format": "uri"
     },
@@ -208,12 +224,14 @@
       "type": "object",
       "properties": {
         "url": {
+          "description": "The address of the author's release: the descriptor points to it and never carries it (5.2).",
           "type": "string",
           "format": "uri"
         },
         "date": {
           "type": "string",
-          "format": "date"
+          "format": "date",
+          "description": "The day on which its author publishes this version, not the day of a download (5.3.14)."
         }
       },
       "patternProperties": {
@@ -242,9 +260,11 @@
       "description": "How the device shows which firmware it runs (its identity reply, a screen)."
     },
     "install": {
+      "description": "How the firmware is installed: its method, its steps and how to go back to the stock firmware (5.2, 17).",
       "type": "object",
       "properties": {
         "method": {
+          "description": "How the firmware is installed; usb-drive, dfu, sysex, maker-app, sd-card and builder are examples of the method (17).",
           "type": "string",
           "examples": [
             "usb-drive",
@@ -256,6 +276,7 @@
           ]
         },
         "steps": {
+          "description": "The steps of the installation, in free text (17).",
           "type": "string"
         },
         "revert": {
@@ -274,9 +295,11 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The name of the builder, the tool that makes the assembly from the stock firmware and the modules (17).",
           "type": "string"
         },
         "url": {
+          "description": "The address of the builder: where a reader is sent to build, install and update (17).",
           "type": "string",
           "format": "uri"
         }
@@ -294,7 +317,8 @@
       "description": "The tool that makes the assembly from the stock OS and modules, which the person flashes (Elekloader, Modwerk). It stays the reference for building, installing and updating the module; OSD never rehosts."
     },
     "description": {
-      "type": "string"
+      "type": "string",
+      "description": "The text for people shown with the firmware, in CommonMark (0.28): a program draws no structure from it (5.3.14)."
     },
     "communities": {
       "type": "array",
@@ -302,13 +326,16 @@
         "type": "object",
         "properties": {
           "name": {
+            "description": "The name of a place where the users of the firmware meet (5.2).",
             "type": "string"
           },
           "url": {
+            "description": "The address of a place where the users of the firmware meet (5.2).",
             "type": "string",
             "format": "uri"
           },
           "kind": {
+            "description": "The kind of place where the users of the firmware meet (5.2).",
             "enum": [
               "forum",
               "discord",
@@ -344,6 +371,7 @@
       "type": "object",
       "properties": {
         "name": {
+          "description": "The name of the base system the target runs on, such as Elektron OS; it carries no url (14).",
           "type": "string"
         },
         "versions": {
@@ -362,9 +390,11 @@
             "type": "object",
             "properties": {
               "min": {
+                "description": "The lowest version the target runs on, included; a min alone is open upward (14).",
                 "$ref": "#/$defs/version"
               },
               "max": {
+                "description": "The highest version the target runs on, included; a max alone is open downward (14).",
                 "$ref": "#/$defs/version"
               }
             },

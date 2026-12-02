@@ -680,6 +680,9 @@ fn gone(losses: &mut Vec<Loss>, place: String, reason: &str) {
     losses.push(Loss { place, reason: reason.to_string() });
 }
 
+/// Why the credit, of `sources` and of `midi_of_sources`, is lost.
+const NO_CREDIT_PLACE: &str = "the CSV has no column for the credit or the licence of the sources";
+
 /// Why the import of the CSV written does not give a field back, by its pointer; `added`: the
 /// descriptor given does not hold it.
 fn why_not_back(pointer: &str, added: bool) -> String {
@@ -696,6 +699,7 @@ fn why_not_back(pointer: &str, added: bool) -> String {
         _ if added => "the import of the CSV adds it: the descriptor given does not hold it",
         _ if pointer.starts_with("/cc_params/entries/") && pointer.matches('/').count() == 3 => "no row of the file comes back as this control at this place",
         _ if pointer.starts_with("/cc_params") => "the CSV has no column for it",
+        _ if pointer == "/midi_of_sources" => NO_CREDIT_PLACE,
         _ => "the CSV carries controls only",
     };
     reason.to_string()
@@ -724,7 +728,7 @@ fn export(resolved: &Resolved) -> Result<Translated<String>, Fault> {
     }
     let mut losses = Vec::new();
     let mut out = csv::line(&HEADER);
-    gone(&mut losses, "/sources".to_string(), "the CSV has no column for the credit or the licence of the sources");
+    gone(&mut losses, "/sources".to_string(), NO_CREDIT_PLACE);
     if d.identity.as_ref().is_some_and(|i| i.manufacturer_id.is_some()) {
         gone(&mut losses, "/identity/manufacturerId".to_string(), "the CSV has no column for it");
     }

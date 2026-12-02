@@ -6,13 +6,17 @@ The standard names nine `ctrlType` values: `cc`, `chPress`, `pPress`, `nrpn`, `r
 
 ## What the export writes
 
-One JSON object `{ "ChCtrlList": [...], "CtrlMapList": [...] }`. Each control of `cc_params` (CC, 14-bit CC, NRPN, RPN), in the order of the device, is one entry of `ChCtrlList`. A control with `values` gets a `ctrlMapId` and one entry of `CtrlMapList`; equal lists of values share one id. A device with no `sources` is not exported (`NoSources`). The list has no place for a credit or a licence: the losses name `/sources`, and the command prints them.
+One JSON object `{ "ChCtrlList": [...], "CtrlMapList": [...] }`. Each control of `cc_params` (CC, 14-bit CC, NRPN, RPN), in the order of the device, is one entry of `ChCtrlList`. A control with `values` gets a `ctrlMapId` and one entry of `CtrlMapList`; equal lists of values share one id. A device with no `sources` is not exported (`NoSources`). The list has no place for a credit or a licence: the losses name `/sources`, and `/midi_of_sources` when the device holds it, and the command prints the credit to carry: the lines of `sources`, then those of `midi_of_sources`, a line whose credit is already written is not repeated.
 
 The SysEx settings of the `params` block stay whole in the OSD descriptor and are not written: the standard has no `ctrlType` for them. The losses name them once, at `/params`, with the number of entries not written.
 
 The standard requires a `title`: the export writes the `title` of the control, and, only when `title` is absent, the `paramPath` of its role, else its `section` when that starts with `/`, else its `osc` address; the `description` of the control is written when it has one. A control without a `title` comes back from a round trip with the derived title as its explicit `title`. A `section` is written as a `paramPath` only for a control without a role and only when it starts with `/`; a free section is never written as a path.
 
 A control with possible meanings (0.7) is written from its own fields, its `title` its `osc` address and with no `paramPath`, its section never written as one: never from the title of a meaning, nor from their union, with none of their roles, values, ranges, polarities or ways. The losses name its `possible_meanings`, at `/cc_params/entries/N/possible_meanings`.
+
+A device of 0.4 to 0.6 is written, as by every export, as its conversion to 0.7, or from its typed form when the converter chain refuses it: the ways its fields give are written, their `transmit` and `recognize` among them, and no flat message field the file writes is named lost. A way, or a field of a way, that is not written is named at `/cc_params/entries/N/ways/M`; a field of a message not fully known, and a `range` no way takes, at its pointer in the device given (`/cc_params/entries/N/nrpn_msb`, `/range`, `/also/M/range`); `transmit` and `recognize` of a control with no way at `/cc_params/entries/N/transmit` and `/recognize`.
+
+Of every version, the losses name at `/cc_params/entries/N/ways/M/in` and `…/ways/M/slice` the contexts (`in`) and the slice of the way written, which the controller resources have no property for (a way not written is lost whole at `…/ways/M`, with no loss beside it), at `/cc_params/entries/N/ways/M/value_bits` the `value_bits` of the way written that `numSigBits` does not give back, the import reading another (`numSigBits` 7, from a `range` of 0 to 100, for an NRPN of 14 bits), and at `…/ways/M/_key` each note of that way.
 
 ## What the import reads
 
