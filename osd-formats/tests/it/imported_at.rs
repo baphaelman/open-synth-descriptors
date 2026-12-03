@@ -54,6 +54,7 @@ pub(crate) fn samples() -> Vec<(Format, String, osd::Source)> {
         (Format::Midnam, common::midnam::rich_text(), common::source()),
         (Format::OscQuery, namespace.to_string(), common::oscquery::source()),
         (Format::Midi2Controllers, list.to_string(), common::midi2::source()),
+        (Format::Reabank, "// Lofty Trundler\nBank 0 0 Factory\n0 Strings\n".to_string(), common::source()),
     ]
 }
 

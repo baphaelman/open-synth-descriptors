@@ -34,6 +34,24 @@ fn knobkraft_comes_after_the_deluge_and_is_named_knobkraft() {
 }
 
 #[test]
+fn the_reaper_bank_file_comes_after_knobkraft_and_is_named_reabank() {
+    assert_eq!(Format::ALL[8..9], [Format::Reabank]);
+    assert_eq!(Format::Reabank.name(), "reabank");
+    assert_eq!(Format::from_name("reabank"), Some(Format::Reabank));
+    assert_eq!(Format::from_name("ReaBank"), None);
+    assert_eq!(Format::from_name("reaper"), None);
+}
+
+#[test]
+fn the_interfaces_of_the_crate_and_of_the_command_list_reabank() {
+    for path in ["/docs/INTERFACE.md", "/../osd-cli/docs/INTERFACE.md"] {
+        let file = format!("{}{path}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(&file).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert!(text.contains("`reabank`"), "{file} does not list `reabank`");
+    }
+}
+
+#[test]
 fn the_interfaces_of_the_crate_and_of_the_command_list_deluge() {
     for path in ["/docs/INTERFACE.md", "/../osd-cli/docs/INTERFACE.md"] {
         let file = format!("{}{path}", env!("CARGO_MANIFEST_DIR"));

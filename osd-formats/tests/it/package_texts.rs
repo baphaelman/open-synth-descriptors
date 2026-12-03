@@ -38,6 +38,7 @@ fn readable_name(format: Format) -> (&'static str, &'static [&'static str]) {
         "midi2-controllers" => ("midi 2.0", &["controller"]),
         "deluge" => ("deluge", &["definition"]),
         "knobkraft" => ("knobkraft orm", &["adaptation", "skeleton"]),
+        "reabank" => ("reaper", &["bank"]),
         other => panic!("{other}: no readable name for this format"),
     }
 }

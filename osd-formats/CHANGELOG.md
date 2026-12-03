@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `Format::Reabank` (`reabank`, `text/plain`, extension `reabank`) reads and writes the REAPER bank file: each `Bank MSB LSB name` line is a bank of `programs.banks` with its `msb`, `lsb`, `name`, `size` and `first_pc`, each line after it a program. The descriptor does not name its programs: the export writes `<bank> <number>`, the import names any other program name, each comment and each line it does not read as lost at its line, and the export names what a bank line cannot say. The credit goes in `//` comments. `docs/reabank.md` gives the fate of each line, with the piece of the REAPER User Guide 6.81.
+
 - The MIDI 2.0 controller list now names the `in` and the `slice` of the way it writes as lost, at `/cc_params/entries/N/ways/M/in` and `…/slice` (the resources have no property for either; they were dropped without a word).
 
 - Every export of a device before 0.7 names each field the 0.7 removes (`transform_reverse` of a control or a param, `device.revision`, `device.transport.rate_limit_hz`, `sysex.footer`, `midi_out.note_offset`, `identity.sends`) as lost, once, at its pointer in the descriptor given, the reason saying that 0.7 no longer carries it; the places are read from `osd::removed_by_convert`. A `cc_lsb` equal to its `cc` is named at its field with a reason that says it repeats the `cc`. The `imported_at` of a source is lost with `/sources`, not named on its own. The losses of a device of 0.7 are unchanged.

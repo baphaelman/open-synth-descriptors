@@ -2,7 +2,7 @@
 
 use osd_formats::Format;
 
-const EXPECTED: [(Format, &str, &str); 8] = [
+const EXPECTED: [(Format, &str, &str); 9] = [
     (Format::MidiCsv, "text/csv", "csv"),
     (Format::MidiTriggersCsv, "text/csv", "csv"),
     (Format::ElectraOne, "application/json", "epr"),
@@ -11,6 +11,7 @@ const EXPECTED: [(Format, &str, &str); 8] = [
     (Format::Midi2Controllers, "application/json", "json"),
     (Format::Deluge, "application/xml", "xml"),
     (Format::Knobkraft, "text/x-python", "py"),
+    (Format::Reabank, "text/plain", "reabank"),
 ];
 
 #[test]

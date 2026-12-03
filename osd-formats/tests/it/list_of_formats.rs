@@ -5,7 +5,7 @@ use osd_formats::Format;
 
 /// The lines of the present formats, in their order, each with the public documentation of its
 /// variant.
-const PRESENT: [&str; 8] = [
+const PRESENT: [&str; 9] = [
     r#"MidiCsv => midi_csv: "The pencilresearch/midi CSV (`template.csv`).","#,
     r#"MidiTriggersCsv => midi_triggers_csv: "The pencilresearch/midi triggers CSV (`template.triggers.csv`).","#,
     r#"ElectraOne => electra_one: "The Electra One preset (JSON, versions 2 and 3).","#,
@@ -14,6 +14,7 @@ const PRESENT: [&str; 8] = [
     r#"Midi2Controllers => midi2_controllers: "The controller resources of MIDI-CI Property Exchange (M2-117-UM): ChCtrlList and CtrlMapList (JSON).","#,
     r#"Deluge => deluge: "The Deluge device definition (XML `midiDevice` with `ccLabels`); exported only.","#,
     r#"Knobkraft => knobkraft: "The skeleton of a KnobKraft Orm adaptation (Python text); exported only, never run here.","#,
+    r#"Reabank => reabank: "The REAPER bank file (`.reabank`, text): its banks and their programs.","#,
 ];
 
 /// The lines of the one invocation of `formats!` in src/lib.rs, blank and comment lines left out.

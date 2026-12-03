@@ -99,6 +99,7 @@ formats! {
     Midi2Controllers => midi2_controllers: "The controller resources of MIDI-CI Property Exchange (M2-117-UM): ChCtrlList and CtrlMapList (JSON).",
     Deluge => deluge: "The Deluge device definition (XML `midiDevice` with `ccLabels`); exported only.",
     Knobkraft => knobkraft: "The skeleton of a KnobKraft Orm adaptation (Python text); exported only, never run here.",
+    Reabank => reabank: "The REAPER bank file (`.reabank`, text): its banks and their programs.",
 }
 
 /// What a translation returns: its value and what it could not carry.
